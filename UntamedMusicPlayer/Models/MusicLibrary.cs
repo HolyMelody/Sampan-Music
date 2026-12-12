@@ -374,27 +374,39 @@ public sealed partial class MusicLibrary : ObservableRecipient
         {
             foreach (var folder in _musicFolders.Keys)
             {
-                var watcher = new FileSystemWatcher(folder)
+                // 目录被移走或改名后不必再挂监视器, 一处失败也不能拖垮其余的
+                if (!Directory.Exists(folder))
                 {
-                    NotifyFilter =
-                        NotifyFilters.FileName
-                        | NotifyFilters.DirectoryName
-                        | NotifyFilters.LastWrite,
-                    IncludeSubdirectories = false,
-                };
+                    continue;
+                }
+                try
+                {
+                    var watcher = new FileSystemWatcher(folder)
+                    {
+                        NotifyFilter =
+                            NotifyFilters.FileName
+                            | NotifyFilters.DirectoryName
+                            | NotifyFilters.LastWrite,
+                        IncludeSubdirectories = false,
+                    };
 
-                watcher.Changed -= OnChanged;
-                watcher.Created -= OnChanged;
-                watcher.Deleted -= OnChanged;
-                watcher.Renamed -= OnRenamed;
+                    watcher.Changed -= OnChanged;
+                    watcher.Created -= OnChanged;
+                    watcher.Deleted -= OnChanged;
+                    watcher.Renamed -= OnRenamed;
 
-                watcher.Changed += OnChanged;
-                watcher.Created += OnChanged;
-                watcher.Deleted += OnChanged;
-                watcher.Renamed += OnRenamed;
+                    watcher.Changed += OnChanged;
+                    watcher.Created += OnChanged;
+                    watcher.Deleted += OnChanged;
+                    watcher.Renamed += OnRenamed;
 
-                watcher.EnableRaisingEvents = true;
-                FolderWatchers.Add(watcher);
+                    watcher.EnableRaisingEvents = true;
+                    FolderWatchers.Add(watcher);
+                }
+                catch (Exception ex)
+                {
+                    _logger.ZLogInformation(ex, $"添加文件夹监视器失败: {folder}");
+                }
             }
         }
         catch (Exception ex)

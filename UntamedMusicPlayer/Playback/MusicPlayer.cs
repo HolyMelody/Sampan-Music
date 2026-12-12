@@ -246,6 +246,32 @@ public sealed partial class MusicPlayer : IDisposable
                 State.PlayState = MediaPlaybackState.Paused;
                 return;
             }
+            // 文件被移动或改名后, 队列/最近列表里仍是旧路径: 先按文件名, 再按 标题+歌手, 在库里找回同曲
+            if (!songToPlay.Song.IsPlayAvailable)
+            {
+                var oldPath = songToPlay.Song.Path;
+                var sameFile =
+                    !string.IsNullOrEmpty(oldPath)
+                        ? Data.MusicLibrary.Songs.FirstOrDefault(song =>
+                            song.IsPlayAvailable
+                            && string.Equals(
+                                Path.GetFileName(song.Path),
+                                Path.GetFileName(oldPath),
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                        : null;
+                sameFile ??= Data.MusicLibrary.Songs.FirstOrDefault(song =>
+                    song.IsPlayAvailable
+                    && song.Title == songToPlay.Song.Title
+                    && song.ArtistsStr == songToPlay.Song.ArtistsStr
+                );
+                if (sameFile is not null)
+                {
+                    _logger.ZLogInformation($"旧路径已失效, 在库中找到同曲: {oldPath} -> {sameFile.Path}");
+                    songToPlay.Song = sameFile;
+                }
+            }
             State.CurrentBriefSong = songToPlay.Song;
             State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(
                 songToPlay.Song
@@ -290,6 +316,7 @@ public sealed partial class MusicPlayer : IDisposable
     private async Task<bool> SetSource()
     {
         BarViewAvailabilityChanged?.Invoke(true);
+        await RepairCurrentPathAsync();
         if (!await _audioEngine.LoadSongAsync())
         {
             return false;
@@ -297,6 +324,47 @@ public sealed partial class MusicPlayer : IDisposable
         _smtcManager.UpdateMediaInfo();
         await _smtcManager.SetCoverImageAndUpdateAsync();
         return true;
+    }
+
+    /// <summary>
+    /// 当前歌曲文件被移动或改名后, 按文件名 (再按 标题+歌手) 在库里换回可用的那一首
+    /// </summary>
+    private async Task RepairCurrentPathAsync()
+    {
+        var current = State.CurrentSong;
+        var path = current?.Path;
+        if (current is null || (File.Exists(path) && current.IsPlayAvailable))
+        {
+            return;
+        }
+        var match =
+            !string.IsNullOrEmpty(path)
+                ? Data.MusicLibrary.Songs.FirstOrDefault(song =>
+                    song.IsPlayAvailable
+                    && string.Equals(
+                        Path.GetFileName(song.Path),
+                        Path.GetFileName(path),
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                : null;
+        match ??= Data.MusicLibrary.Songs.FirstOrDefault(song =>
+            song.IsPlayAvailable
+            && song.Title == current.Title
+            && song.ArtistsStr == current.ArtistsStr
+        );
+        if (match is null)
+        {
+            return;
+        }
+        _logger.ZLogInformation($"当前歌曲路径失效, 已按库内同曲修复: {path} -> {match.Path}");
+        State.CurrentBriefSong = match;
+        State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(match);
+        var queue = _queueManager.CurrentQueue;
+        if (State.PlayQueueIndex >= 0 && State.PlayQueueIndex < queue.Count)
+        {
+            queue[State.PlayQueueIndex].Song = match;
+        }
     }
 
     /// <summary>
@@ -394,6 +462,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async Task Play()
     {
+        await RepairCurrentPathAsync();
         if (await _audioEngine.PlayAsync())
         {
             RequestExtendedExecution();

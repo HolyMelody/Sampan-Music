@@ -1,4 +1,7 @@
+using System;
 using System.ComponentModel;
+using System.Globalization;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,13 +18,23 @@ using WinUIEx;
 namespace UntamedMusicPlayer.Views;
 
 /// <summary>
-/// 桌面灵动岛：深色胶囊。左上角选播放列表，黑胶即播放 / 暂停，右侧上一曲下一曲。
-/// 桌面歌词已并入这里，不再单独开窗。
+/// 专注模式界面：纯黑胶囊。左侧黑胶即播放 / 暂停，右上角退出 / 收托盘 / 回主界面，
+/// 中部音量，底部今日专注时长与上一曲下一曲。桌面歌词已并入这里，不再单独开窗。
 /// </summary>
 public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 {
-    private const int CapsuleWidthDip = 318;
-    private const int CapsuleHeightDip = 48;
+    private const int CapsuleWidthDip = 344;
+    private const int CapsuleHeightDip = 140;
+
+    /// <summary>
+    /// 专注时长每累计这么多秒落一次盘，避免每秒写设置
+    /// </summary>
+    private const int FocusPersistInterval = 30;
+
+    private readonly DispatcherTimer _focusTimer;
+    private string _todayKey;
+    private int _focusSeconds;
+    private bool _syncVolume;
 
     private bool _dragging;
     private PointInt32 _dragOrigin;
@@ -29,6 +42,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private int _dragCursorY;
     private bool _spinStarted;
     private bool _hooked;
+    private bool _sized;
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct POINT
@@ -45,7 +59,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     public MiniPlayerWindow()
     {
-        Title = "灵动岛";
+        Title = "专注模式";
         ExtendsContentIntoTitleBar = false;
         InitializeComponent();
 
@@ -65,13 +79,24 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         // 窗口尺寸必须等窗口落到显示器上、拿到真实 DPI 之后再算, 否则 150% 缩放下会算小
         RootGrid.Loaded += OnRootLoaded;
 
+        _todayKey = LocalTodayKey();
+        _focusSeconds = string.Equals(Settings.IslandFocusDate, _todayKey, StringComparison.Ordinal)
+            ? Settings.IslandFocusSeconds
+            : 0;
+
+        _focusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _focusTimer.Tick += FocusTimer_Tick;
+        _focusTimer.Start();
+
         HookState();
         UpdateText();
         ApplySpin();
-        UpdateProgress();
+        SyncVolumeUi();
+        UpdateFocusText();
     }
 
-    private bool _sized;
+    private static string LocalTodayKey() =>
+        DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private void OnRootLoaded(object sender, RoutedEventArgs e)
     {
@@ -106,7 +131,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         var ny = Settings.IslandY;
         var area = DisplayArea.Primary.WorkArea;
 
-        if (double.IsNaN(nx) || double.IsNaN(ny))
+        if (!Settings.HasIslandPosition)
         {
             AppWindow.Move(new PointInt32(area.X + (area.Width - w) / 2, area.Y + 8));
             return;
@@ -151,9 +176,9 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
                 UpdateText();
                 Breath();
                 break;
-            case nameof(SharedPlaybackState.CurrentPlayingTime):
-            case nameof(SharedPlaybackState.TotalPlayingTime):
-                UpdateProgress();
+            case nameof(SharedPlaybackState.Volume):
+            case nameof(SharedPlaybackState.IsMute):
+                SyncVolumeUi();
                 break;
         }
     }
@@ -169,22 +194,13 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void UpdateText()
     {
         var song = Data.PlayState.CurrentSong;
-        // 空间就这点, 不摆应用名: 有歌显示"歌名", 下面一行歌手/歌词
+        // 空间就这点, 不摆应用名与歌手前缀: 上面歌名, 下面歌词, 没歌词时退成歌手
         TitleText.Text = song?.Title ?? "载着我到山河间穿行";
 
         var lyric = Data.LyricManager?.CurrentLyricContent?.Trim();
         SubText.Text = !string.IsNullOrWhiteSpace(lyric)
             ? lyric
             : song?.ArtistAndAlbumStr ?? "点击黑胶开始播放";
-    }
-
-    private void UpdateProgress()
-    {
-        var total = Data.PlayState.TotalPlayingTime.TotalSeconds;
-        var played = Data.PlayState.CurrentPlayingTime.TotalSeconds;
-        var ratio = total <= 0 ? 0.0 : Math.Clamp(played / total, 0.0, 1.0);
-        ProgressCol.Width = new GridLength(ratio, GridUnitType.Star);
-        RestCol.Width = new GridLength(1 - ratio, GridUnitType.Star);
     }
 
     private void ApplySpin()
@@ -216,6 +232,65 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         BreathStory.Begin();
     }
 
+    private void SyncVolumeUi()
+    {
+        _syncVolume = true;
+        VolumeSlider.Value = Math.Clamp(Data.PlayState.Volume, 0, 100);
+        _syncVolume = false;
+        UpdateVolumeIcon();
+    }
+
+    private void UpdateVolumeIcon()
+    {
+        var muted = Data.PlayState.IsMute || Data.PlayState.Volume <= 0;
+        VolumeIcon.Glyph = muted ? "\uE74F" : "\uE767";
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncVolume)
+        {
+            return;
+        }
+        Data.PlayState.Volume = e.NewValue;
+        UpdateVolumeIcon();
+    }
+
+    private void FocusTimer_Tick(object? sender, object e)
+    {
+        var today = LocalTodayKey();
+        if (!string.Equals(_todayKey, today, StringComparison.Ordinal))
+        {
+            // 跨天归零：只算今天坐在这儿听的时间
+            _todayKey = today;
+            _focusSeconds = 0;
+            Settings.IslandFocusDate = today;
+            Settings.IslandFocusSeconds = 0;
+            UpdateFocusText();
+        }
+
+        if (Data.PlayState?.PlayState is MediaPlaybackState.Playing)
+        {
+            _focusSeconds++;
+            if (_focusSeconds % FocusPersistInterval == 0)
+            {
+                PersistFocus();
+            }
+            UpdateFocusText();
+        }
+    }
+
+    private void UpdateFocusText()
+    {
+        FocusText.Text = $"Today Focus: {_focusSeconds / 60} min";
+    }
+
+    private void PersistFocus()
+    {
+        Settings.IslandFocusDate = _todayKey;
+        Settings.IslandFocusSeconds = _focusSeconds;
+    }
+
     private void Vinyl_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         e.Handled = true;
@@ -233,7 +308,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     }
 
     /// <summary>
-    /// 左上角按钮：就地列出所有播放列表，选中即换成该列表的队列并从第一首开始。
+    /// 左上角预留：就地列出所有播放列表。
     /// </summary>
     private async void Playlist_Click(object sender, RoutedEventArgs e)
     {
@@ -250,13 +325,12 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             }
         }
 
-        var flyout = new MenuFlyout();
         var playlists = Data.PlaylistLibrary.Playlists;
+        var flyout = new MenuFlyout();
 
         if (playlists.Count == 0)
         {
-            var empty = new MenuFlyoutItem { Text = "还没有播放列表", IsEnabled = false };
-            flyout.Items.Add(empty);
+            flyout.Items.Add(new MenuFlyoutItem { Text = "还没有播放列表", IsEnabled = false });
         }
         else
         {
@@ -277,13 +351,13 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             }
         }
 
-        flyout.ShowAt(PlaylistButton);
+        flyout.ShowAt((FrameworkElement)sender);
     }
 
     private void PlayPlaylist(PlaylistInfo info)
     {
-        var songs = info.SongList.Select(s => s.Song).ToList();
-        if (songs.Count == 0)
+        var songs = info.GetAllSongs();
+        if (songs.Length == 0)
         {
             return;
         }
@@ -315,11 +389,11 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     {
         while (node is not null)
         {
-            if (node is ButtonBase)
+            if (node is ButtonBase || node is Slider)
             {
                 return true;
             }
-            node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node);
+            node = VisualTreeHelper.GetParent(node);
         }
         return false;
     }
@@ -349,31 +423,54 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void PersistPosition()
     {
         var pos = AppWindow.Position;
+        Settings.IslandPositionSaved = true;
         Settings.IslandX = pos.X;
         Settings.IslandY = pos.Y;
     }
 
+    /// <summary>
+    /// 切回正常模式：显示主窗口，专注模式收起来。
+    /// </summary>
     private void RestoreMain_Click(object sender, RoutedEventArgs e)
     {
-        Data.MainWindow?.AppWindow.Show();
-        Data.MainWindow?.Activate();
+        RestoreMain();
+    }
+
+    private void RestoreMain()
+    {
+        PersistFocus();
+        if (Data.MainWindow is not null)
+        {
+            Data.MainWindow.AppWindow.Show();
+            Data.MainWindow.Activate();
+        }
         Close();
     }
 
-    private void CloseIsland_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 收进托盘：主窗口不显示，岛也收起，只留托盘图标，播放不中断。
+    /// </summary>
+    private void Tray_Click(object sender, RoutedEventArgs e)
     {
+        PersistFocus();
+        PersistPosition();
+        Data.MainWindow?.AppWindow.Hide();
         Close();
+    }
+
+    private void Exit_Click(object sender, RoutedEventArgs e)
+    {
+        PersistFocus();
+        Data.MainWindow?.RequestExitFromIsland();
     }
 
     private void Capsule_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        CloseButton.Opacity = 0.85;
         PlayGlyph.Opacity = 0.9;
     }
 
     private void Capsule_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        CloseButton.Opacity = 0;
         PlayGlyph.Opacity = 0;
     }
 
@@ -382,12 +479,15 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
             e.Handled = true;
-            Close();
+            RestoreMain();
         }
     }
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        _focusTimer.Stop();
+        _focusTimer.Tick -= FocusTimer_Tick;
+        PersistFocus();
         UnhookState();
         VinylSpin.Stop();
         PersistPosition();

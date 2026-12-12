@@ -150,7 +150,11 @@ public static class Settings
             if (field != value)
             {
                 field = value;
-                _localSettingsService.SaveSettingAsync(nameof(IslandX), value);
+                // NaN 不是合法 JSON 数字，只在拿到真实坐标时才落盘
+                if (!double.IsNaN(value))
+                {
+                    _localSettingsService.SaveSettingAsync(nameof(IslandX), value);
+                }
             }
         }
     } = double.NaN;
@@ -163,7 +167,10 @@ public static class Settings
             if (field != value)
             {
                 field = value;
-                _localSettingsService.SaveSettingAsync(nameof(IslandY), value);
+                if (!double.IsNaN(value))
+                {
+                    _localSettingsService.SaveSettingAsync(nameof(IslandY), value);
+                }
             }
         }
     } = double.NaN;
@@ -355,6 +362,56 @@ public static class Settings
             }
         }
     } = 0;
+    /// <summary>
+    /// 专注模式今日已累计的播放秒数
+    /// </summary>
+    public static int IslandFocusSeconds
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                _localSettingsService.SaveSettingAsync(nameof(IslandFocusSeconds), value);
+            }
+        }
+    } = 0;
+
+    /// <summary>
+    /// 专注秒数所属日期（本地 yyyy-MM-dd），跨天自动归零
+    /// </summary>
+    public static string IslandFocusDate
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                _localSettingsService.SaveSettingAsync(nameof(IslandFocusDate), value);
+            }
+        }
+    } = "";
+
+    /// <summary>
+    /// 灵动岛位置是否已保存（NaN 表示从未拖动过）
+    /// </summary>
+    public static bool IslandPositionSaved
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                _localSettingsService.SaveSettingAsync(nameof(IslandPositionSaved), value);
+            }
+        }
+    }
+
+    public static bool HasIslandPosition => IslandPositionSaved && !double.IsNaN(IslandX) && !double.IsNaN(IslandY);
+
     #endregion
 
     public static async Task InitializeAsync()
@@ -453,6 +510,22 @@ public static class Settings
             EqualizerPreset = await _localSettingsService.ReadSettingAsync<int>(
                 nameof(EqualizerPreset)
             );
+            IslandFocusDate = await _localSettingsService.ReadSettingAsync<string>(
+                nameof(IslandFocusDate)
+            ) ?? "";
+            IslandFocusSeconds = await _localSettingsService.ReadSettingAsync<int>(
+                nameof(IslandFocusSeconds)
+            );
+            IslandPositionSaved = await _localSettingsService.ReadSettingAsync<bool>(
+                nameof(IslandPositionSaved)
+            );
+            if (IslandPositionSaved)
+            {
+                var islandX = await _localSettingsService.ReadSettingAsync<double>(nameof(IslandX));
+                var islandY = await _localSettingsService.ReadSettingAsync<double>(nameof(IslandY));
+                IslandX = islandX;
+                IslandY = islandY;
+            }
             if (Data.MusicPlayer is not null)
             {
                 Data.MusicPlayer.RefreshEqualizer();

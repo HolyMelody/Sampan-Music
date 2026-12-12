@@ -701,6 +701,32 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     }
 
     /// <summary>
+    /// 专注模式右上角的退出键：走和托盘"退出飞舟"完全同一条收尾路径。
+    /// </summary>
+    internal void RequestExitFromIsland()
+    {
+        Data.MiniPlayerWindow?.Close();
+        ExitFromTray();
+    }
+
+    /// <summary>
+    /// 进入专注模式：主界面收起，只留灵动岛。
+    /// </summary>
+    internal void EnterFocusMode()
+    {
+        AppWindow.Hide();
+    }
+
+    /// <summary>
+    /// 从专注模式回到主界面。
+    /// </summary>
+    internal void ExitFocusMode()
+    {
+        AppWindow.Show();
+        Activate();
+    }
+
+    /// <summary>
     /// 处理AppWindow关闭请求 - 在窗口实际关闭前处理数据保存
     /// </summary>
     /// <param name="sender"></param>
