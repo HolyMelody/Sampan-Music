@@ -359,6 +359,8 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
                 return detailedInfo;
             }
             detailedInfo.Path = url;
+            // 拿到直链才算能播; 这一句漏了会让所有自定义音源的歌被判成"不可播放"而静默停下
+            detailedInfo.IsPlayAvailable = true;
             var extension = System.IO.Path.GetExtension(url.Split('?')[0]);
             detailedInfo.ItemType = string.IsNullOrWhiteSpace(extension) ? "" : extension;
             if (!string.IsNullOrWhiteSpace(info.AggregatorCoverUrl))

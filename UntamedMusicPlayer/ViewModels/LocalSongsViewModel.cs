@@ -119,6 +119,10 @@ public sealed partial class LocalSongsViewModel
         _songList = [.. Data.MusicLibrary.Songs];
         if (_songList.Count == 0)
         {
+            // 库里一首歌都没有也要收掉进度环, 否则页面一直转圈
+            IsProgressRingActive = false;
+            OnPropertyChanged(nameof(GroupedSongList));
+            OnPropertyChanged(nameof(NotGroupedSongList));
             return;
         }
         Genres = Data.MusicLibrary.Genres;

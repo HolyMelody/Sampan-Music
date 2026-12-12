@@ -169,12 +169,13 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void UpdateText()
     {
         var song = Data.PlayState.CurrentSong;
-        TitleText.Text = song?.Title ?? "Sampan Music 飞舟";
+        // 空间就这点, 不摆应用名: 有歌显示"歌名", 下面一行歌手/歌词
+        TitleText.Text = song?.Title ?? "载着我到山河间穿行";
 
         var lyric = Data.LyricManager?.CurrentLyricContent?.Trim();
         SubText.Text = !string.IsNullOrWhiteSpace(lyric)
             ? lyric
-            : song?.ArtistAndAlbumStr ?? "载着我到山河间穿行";
+            : song?.ArtistAndAlbumStr ?? "点击黑胶开始播放";
     }
 
     private void UpdateProgress()

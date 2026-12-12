@@ -12,7 +12,21 @@ namespace UntamedMusicPlayer.Playback;
 public sealed partial class AudioEngine : IDisposable
 {
     private readonly ILogger _logger = LoggingService.CreateLogger<AudioEngine>();
-    private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
+
+    /// <summary>
+    /// 当前线程拿不到调度队列时退回主窗口的, 避免空引用把回调打断
+    /// </summary>
+    private void Post(Action action)
+    {
+        var dispatcher = _dispatcher ?? Data.MainWindow?.DispatcherQueue;
+        if (dispatcher is null || dispatcher.HasThreadAccess)
+        {
+            action();
+            return;
+        }
+        dispatcher.TryEnqueue(() => action());
+    }
     private readonly SharedPlaybackState _state;
     private NativePlaybackCallback? _playbackEndedNativeCallback;
     private NativePlaybackCallback? _playbackFailedNativeCallback;
@@ -239,12 +253,12 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 播放结束回调
     /// </summary>
-    private void OnPlaybackEnded() => _dispatcher.TryEnqueue(() => PlaybackEnded?.Invoke());
+    private void OnPlaybackEnded() => Post(() => PlaybackEnded?.Invoke());
 
     /// <summary>
     /// 播放失败回调
     /// </summary>
-    private void OnPlaybackFailed() => _dispatcher.TryEnqueue(() => PlaybackFailed?.Invoke());
+    private void OnPlaybackFailed() => Post(() => PlaybackFailed?.Invoke());
 
     /// <summary>
     /// 载入要播放的歌曲
@@ -281,7 +295,7 @@ public sealed partial class AudioEngine : IDisposable
             }
 
             _hasLoadedSong = true;
-            _dispatcher.TryEnqueue(() =>
+            Post(() =>
                 _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds)
             );
             return true;
@@ -392,7 +406,7 @@ public sealed partial class AudioEngine : IDisposable
             {
                 if (!await PlayAsync())
                 {
-                    _dispatcher.TryEnqueue(() => _state.PlayState = MediaPlaybackState.Paused);
+                    Post(() => _state.PlayState = MediaPlaybackState.Paused);
                 }
             }
             SetPositionInternal(position);
@@ -408,14 +422,11 @@ public sealed partial class AudioEngine : IDisposable
         if (position >= 0)
         {
             var tcs = new TaskCompletionSource<bool>();
-            _dispatcher.TryEnqueue(
-                DispatcherQueuePriority.High,
-                () =>
-                {
-                    _state.CurrentPlayingTime = TimeSpan.FromSeconds(position);
-                    tcs.SetResult(true);
-                }
-            );
+            Post(() =>
+            {
+                _state.CurrentPlayingTime = TimeSpan.FromSeconds(position);
+                tcs.SetResult(true);
+            });
             await tcs.Task;
         }
     }
@@ -488,7 +499,7 @@ public sealed partial class AudioEngine : IDisposable
         if (_hasLoadedSong)
         {
             NativeMethods.SetPositionSeconds(targetSeconds);
-            _dispatcher.TryEnqueue(() =>
+            Post(() =>
                 _state.CurrentPlayingTime = TimeSpan.FromSeconds(targetSeconds)
             );
         }

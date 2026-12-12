@@ -66,20 +66,37 @@ public sealed class OnlineSongsViewModel
 
     public async void ShowAlbumButton_Click(IBriefOnlineSongInfo info)
     {
-        var onlineAlbumInfo = await IBriefOnlineAlbumInfo.CreateFromSongInfoAsync(info);
-        if (onlineAlbumInfo is not null)
+        // 自定义音源没有专辑详情页, 走网易云那套只会空引用
+        if (info.SourceSlot != 0)
         {
-            Data.SelectedOnlineAlbum = onlineAlbumInfo;
-            Data.ShellPage!.Navigate(
-                nameof(OnlineAlbumDetailPage),
-                "",
-                new SuppressNavigationTransitionInfo()
-            );
+            return;
+        }
+        try
+        {
+            var onlineAlbumInfo = await IBriefOnlineAlbumInfo.CreateFromSongInfoAsync(info);
+            if (onlineAlbumInfo is not null)
+            {
+                Data.SelectedOnlineAlbum = onlineAlbumInfo;
+                Data.ShellPage!.Navigate(
+                    nameof(OnlineAlbumDetailPage),
+                    "",
+                    new SuppressNavigationTransitionInfo()
+                );
+            }
+        }
+        catch (Exception)
+        {
+            // 拿不到专辑资料就留在这一页
         }
     }
 
     public async void ShowArtistButton_Click(IBriefOnlineSongInfo info)
     {
+        // 同上: 只有内置音源才有歌手详情
+        if (info.SourceSlot != 0)
+        {
+            return;
+        }
         try
         {
             var onlineArtistInfo = await IBriefOnlineArtistInfo.CreateFromSongInfoAsync(info);

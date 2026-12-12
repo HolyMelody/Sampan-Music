@@ -214,11 +214,4 @@ public static class AggregatorSongSearchHelper
         list.KeyWords = keyWords;
         Data.OnlineMusicLibrary.MergeSummary = "";
     }
-
-    public static Task SearchMoreSongsAsync(CloudOnlineSongInfoList list)
-    {
-        // 聚合站点一次返回即够用, 暂不翻页
-        list.HasAllLoaded = true;
-        return Task.CompletedTask;
-    }
 }

@@ -1,7 +1,10 @@
+using ZLogger;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.LyricRenderer;
+using UntamedMusicPlayer.Messages;
 using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
 using UntamedMusicPlayer.Services;
@@ -231,11 +234,18 @@ public sealed partial class MusicPlayer : IDisposable
         {
             index = 0;
         }
+        IndexedPlayQueueSong? songToPlay = null;
         try
         {
             await Stop();
             State.PlayState = MediaPlaybackState.Buffering;
-            var songToPlay = _queueManager.CurrentQueue[index];
+            songToPlay = _queueManager.CurrentQueue[index];
+            if (songToPlay?.Song is null)
+            {
+                _logger.ZLogInformation($"队列第 {index} 项是空的, 跳过播放");
+                State.PlayState = MediaPlaybackState.Paused;
+                return;
+            }
             State.CurrentBriefSong = songToPlay.Song;
             State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(
                 songToPlay.Song
@@ -244,6 +254,9 @@ public sealed partial class MusicPlayer : IDisposable
             _retriedOnlinePath = "";
             // 记一笔最近听过
             App.GetService<RecentPlayService>().Record(songToPlay.Song);
+            _logger.ZLogInformation(
+                $"准备播放: {State.CurrentSong.Title} | 可播={State.CurrentSong.IsPlayAvailable} | 路径={State.CurrentSong.Path}"
+            );
             if (!State.CurrentSong.IsPlayAvailable)
             {
                 HandleSongNotAvailable();
@@ -262,8 +275,10 @@ public sealed partial class MusicPlayer : IDisposable
                 State.PlayState = MediaPlaybackState.Paused;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // 这里以前是空的 catch, 出什么事都看不见
+            _logger.ZLogInformation(ex, $"播放失败: {songToPlay?.Song?.Title ?? "(未知歌曲)"}");
             State.PlayState = MediaPlaybackState.Paused;
         }
     }
@@ -330,13 +345,30 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async void PlayPauseUpdate()
     {
-        // 队列空、没有当前歌曲时点播放不该有任何动作, 更不该把进程弄崩
-        if (State.CurrentSong is null)
-        {
-            return;
-        }
         try
         {
+            // 还没有当前歌曲: 队列里有歌就从待播位置开始播, 队列空就给一句提示,
+            // 之前这里静默返回, 用户点播放/点黑胶像按在死键上
+            if (State.CurrentSong is null)
+            {
+                var queue = _queueManager.CurrentQueue;
+                if (queue is { Count: > 0 })
+                {
+                    var index = State.PlayQueueIndex;
+                    if (index < 0 || index >= queue.Count)
+                    {
+                        index = 0;
+                    }
+                    PlaySongByIndex(index, false);
+                }
+                else
+                {
+                    StrongReferenceMessenger.Default.Send(
+                        new LogMessage(LogLevel.Warning, "先从搜索结果或音乐库里选一首歌")
+                    );
+                }
+                return;
+            }
             if (State.PlayState == MediaPlaybackState.Paused)
             {
                 await Play();
@@ -377,6 +409,11 @@ public sealed partial class MusicPlayer : IDisposable
         else
         {
             State.PlayState = MediaPlaybackState.Paused;
+            // 播放失败必须让人看得见, 不然就是"点了没反应"
+            if (State.CurrentSong is { } failedSong)
+            {
+                _logger.SongPlaybackError(failedSong.Title);
+            }
         }
     }
 

@@ -15,7 +15,22 @@ public sealed partial class LyricManager
         IRecipient<LyricOffsetChangeMessage>,
         IDisposable
 {
-    private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
+
+    /// <summary>
+    /// 拿不到当前线程的调度队列时退回主窗口的: 以前这里直接解引用,
+    /// 在没有 UI 线程的路径上一调用就空引用, 第一次点播放就整个流程中断
+    /// </summary>
+    private void Post(Action action)
+    {
+        var dispatcher = _dispatcher ?? Data.MainWindow?.DispatcherQueue;
+        if (dispatcher is null || dispatcher.HasThreadAccess)
+        {
+            action();
+            return;
+        }
+        dispatcher.TryEnqueue(() => action());
+    }
     private readonly SharedPlaybackState _state;
 
     /// <summary>
@@ -110,7 +125,7 @@ public sealed partial class LyricManager
         }
         var slices = await LyricParser.GetLyricSlices(lyric, song.Duration);
 
-        _dispatcher.TryEnqueue(() =>
+        Post(() =>
         {
             CurrentLyricSlices = slices;
             CurrentLyricIndex = 0;
@@ -164,7 +179,7 @@ public sealed partial class LyricManager
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
+        Post(() =>
         {
             if (newIndex < 0 || newIndex >= CurrentLyricSlices.Count)
             {
@@ -217,7 +232,7 @@ public sealed partial class LyricManager
     /// </summary>
     public void Reset()
     {
-        _dispatcher.TryEnqueue(() =>
+        Post(() =>
         {
             CurrentLyricIndex = 0;
             CurrentLyricContent = "";

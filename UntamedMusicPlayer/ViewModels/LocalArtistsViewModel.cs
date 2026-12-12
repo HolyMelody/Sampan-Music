@@ -56,6 +56,8 @@ public sealed partial class LocalArtistsViewModel
         _artistList = [.. Data.MusicLibrary.Artists.Values];
         if (_artistList.Count == 0)
         {
+            IsProgressRingActive = false;
+            OnPropertyChanged(nameof(GroupedArtistList));
             return;
         }
         await LoadSortModeAsync();

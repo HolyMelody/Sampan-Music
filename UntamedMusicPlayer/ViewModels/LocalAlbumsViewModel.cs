@@ -82,6 +82,9 @@ public sealed partial class LocalAlbumsViewModel
         _albumList = [.. Data.MusicLibrary.Albums.Values];
         if (_albumList.Count == 0)
         {
+            IsProgressRingActive = false;
+            OnPropertyChanged(nameof(GroupedAlbumList));
+            OnPropertyChanged(nameof(NotGroupedAlbumList));
             return;
         }
         Genres = Data.MusicLibrary.Genres;

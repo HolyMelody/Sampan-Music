@@ -28,7 +28,10 @@ public sealed partial class MusicLibrary : ObservableRecipient
     /// </summary>
     private void Post(Action action)
     {
-        var queue = _dispatcher ?? DispatcherQueue.GetForCurrentThread();
+        var queue =
+            _dispatcher
+            ?? Data.MainWindow?.DispatcherQueue
+            ?? DispatcherQueue.GetForCurrentThread();
         if (queue is null)
         {
             return;
@@ -163,11 +166,19 @@ public sealed partial class MusicLibrary : ObservableRecipient
                     {
                         foreach (var folder in Folders)
                         {
-                            _musicFolders.TryAdd(folder, 0);
-                            var storageFolder = await StorageFolder.GetFolderFromPathAsync(folder);
-                            loadMusicTasks.Add(
-                                LoadMusicAsync(storageFolder, storageFolder.DisplayName)
-                            );
+                            // 单个目录读不到不能拖垮整座库: 逐个兜住, 其余照常加载
+                            try
+                            {
+                                _musicFolders.TryAdd(folder, 0);
+                                var storageFolder = await StorageFolder.GetFolderFromPathAsync(folder);
+                                loadMusicTasks.Add(
+                                    LoadMusicAsync(storageFolder, storageFolder.DisplayName)
+                                );
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.ZLogInformation(ex, $"读取音乐文件夹失败: {folder}");
+                            }
                         }
                     }
                     await Task.WhenAll(loadMusicTasks);
@@ -186,6 +197,7 @@ public sealed partial class MusicLibrary : ObservableRecipient
                     FileManager.SaveLibraryDataAsync(Folders, data);
                 }
                 HasLoaded = true;
+                _logger.ZLogInformation($"load: 完成 songs={Songs.Count}");
             }
             catch (Exception ex)
             {
@@ -252,6 +264,30 @@ public sealed partial class MusicLibrary : ObservableRecipient
         });
     }
 
+    /// <summary>
+    /// 源码工程目录里的 bin/obj/refs 之类不该当成音乐文件夹,
+    /// 否则选了一个工程目录当歌库, 会把编译产物里的测试音频也收进来
+    /// </summary>
+    private static readonly HashSet<string> _ignoredFolderNames = new(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "bin",
+        "obj",
+        "refs",
+        "tmp",
+        "tools",
+        "tests",
+        "node_modules",
+        "packages",
+        ".git",
+        ".vs",
+        "artifacts",
+    };
+
+    private static bool IsIgnoredFolder(string name) =>
+        name.StartsWith('.') || _ignoredFolderNames.Contains(name);
+
     private async Task LoadMusicAsync(StorageFolder folder, string foldername)
     {
         try
@@ -262,9 +298,13 @@ public sealed partial class MusicLibrary : ObservableRecipient
             // 先分配扫描子文件夹的任务
             foreach (var subFolder in entries.OfType<StorageFolder>())
             {
+                if (IsIgnoredFolder(subFolder.Name))
+                {
+                    continue;
+                }
                 if (_musicFolders.TryAdd(subFolder.Path, 0))
                 {
-                    var subfoldername = "{foldername}/{subFolder.DisplayName}";
+                    var subfoldername = $"{foldername}/{subFolder.DisplayName}";
                     loadMusicTasks.Add(LoadMusicAsync(subFolder, subfoldername));
                 }
             }

@@ -15,7 +15,7 @@ namespace UntamedMusicPlayer.Helpers;
 public sealed partial class InfoBarManager : IDisposable
 {
     private readonly ILogger _logger = LoggingService.CreateLogger<InfoBarManager>();
-    private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly InfoBar _infoBar;
     private readonly HyperlinkButton _sendFeedbackButton;
     private readonly Storyboard _showInfoBarStoryboard;
@@ -72,7 +72,7 @@ public sealed partial class InfoBarManager : IDisposable
             {
                 _autoCloseTimer ??= new Timer(
                     _ =>
-                        _dispatcher.TryEnqueue(
+                        (_dispatcher ?? App.MainWindow?.DispatcherQueue)?.TryEnqueue(
                             DispatcherQueuePriority.Low,
                             async () => await HideInfoBar()
                         ),

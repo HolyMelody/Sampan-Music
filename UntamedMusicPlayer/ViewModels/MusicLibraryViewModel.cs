@@ -49,13 +49,32 @@ public sealed partial class MusicLibraryViewModel
         {
             await Data.MusicLibrary.LoadLibraryAsync();
         }
-        IsProgressRingActive = false;
-        NoMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        HaveMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        // 扫描可能在线程池上收尾, 界面状态必须回到 UI 线程再改, 否则进度环会一直转
+        Ui(() =>
+        {
+            IsProgressRingActive = false;
+            NoMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            HaveMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+            // 库加载完再补发一次, 免得歌曲/专辑/艺术家页面在扫描结束前就建好而没收到通知
+            Messenger.Send(new HaveMusicMessage(!Data.MusicLibrary.Songs.IsEmpty));
+        });
+    }
+
+    private static void Ui(Action action)
+    {
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        if (queue is null || queue.HasThreadAccess)
+        {
+            action();
+        }
+        else
+        {
+            queue.TryEnqueue(() => action());
+        }
     }
 
     public async void PickMusicFolderButton_Click(object sender, RoutedEventArgs _)
@@ -77,7 +96,16 @@ public sealed partial class MusicLibraryViewModel
             Data.MusicLibrary.Folders.Add(folder.Path);
             await SettingsViewModel.SaveFoldersAsync();
             await Data.MusicLibrary.LoadLibraryAgainAsync();
-            IsProgressRingActive = false;
+            Ui(() =>
+            {
+                IsProgressRingActive = false;
+                HaveMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+                NoMusicControlVisibility = Data.MusicLibrary.Songs.IsEmpty
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            });
         }
         (sender as Button)!.IsEnabled = true;
     }

@@ -81,7 +81,9 @@ public static class LoggingService
 
             // 添加文件日志提供程序
             var logFilePath = Path.Combine(logFolder, $"app-{DateTime.Now:yyyyMMdd}.log");
-            builder.AddZLoggerFile(logFilePath);
+            // ZLogger 的文件写入是缓冲的, 进程一退缓冲就丢, 崩了等于没日志;
+            // 这里换成逐条落盘的轻量写入, 代价可以忽略, 换来"出事必有记录"
+            builder.AddProvider(new ImmediateFileLoggerProvider(logFilePath));
 
             // 添加Messenger日志提供程序（用于InfoBar显示）
             builder.AddProvider(new MessengerLoggerProvider());
@@ -129,6 +131,100 @@ public static class LoggingService
             }
         }
         catch { } // 忽略清理过程中的异常
+    }
+}
+
+/// <summary>
+/// 逐条落盘的文件日志: 每次写完立刻 flush, 进程异常退出也不会丢最后几条
+/// </summary>
+internal sealed class ImmediateFileLoggerProvider : ILoggerProvider
+{
+    private readonly Lock _lock = new();
+    private readonly string _path;
+    private StreamWriter? _writer;
+
+    public ImmediateFileLoggerProvider(string path)
+    {
+        _path = path;
+        try
+        {
+            _writer = new StreamWriter(
+                new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
+                System.Text.Encoding.UTF8
+            )
+            {
+                AutoFlush = true,
+            };
+            _writer.WriteLine(
+                $"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss} 启动 (pid {Environment.ProcessId}) ====="
+            );
+        }
+        catch
+        {
+            _writer = null; // 日志写不了也不能影响启动
+        }
+    }
+
+    public ILogger CreateLogger(string categoryName) => new ImmediateFileLogger(this, categoryName);
+
+    internal void Write(string category, LogLevel level, string message, Exception? exception)
+    {
+        if (_writer is null)
+        {
+            return;
+        }
+        var line =
+            $"{DateTime.Now:HH:mm:ss.fff} [{level}] {category}: {message}"
+            + (exception is not null ? Environment.NewLine + exception : "");
+        lock (_lock)
+        {
+            try
+            {
+                _writer.WriteLine(line);
+            }
+            catch
+            {
+                // 写盘失败就放弃这一条, 不往上抛
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                _writer?.Dispose();
+            }
+            catch { }
+            _writer = null;
+        }
+    }
+}
+
+internal sealed class ImmediateFileLogger(ImmediateFileLoggerProvider provider, string category)
+    : ILogger
+{
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+    public void Log<TState>(
+        LogLevel logLevel,
+        EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter
+    )
+    {
+        if (!IsEnabled(logLevel))
+        {
+            return;
+        }
+        var message = formatter is not null ? formatter(state, exception) : state?.ToString();
+        provider.Write(category, logLevel, message ?? "", exception);
     }
 }
 

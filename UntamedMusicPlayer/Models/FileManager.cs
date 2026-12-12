@@ -462,7 +462,8 @@ public static class FileManager
     }
 
     /// <summary>
-    /// 超快速文件夹变化检测，使用递归目录信息作为指纹
+    /// 文件夹变化检测: 只认音频文件的路径/大小/修改时间,
+    /// 不再累加目录时间戳 —— 否则在同一目录里存一张截图或编译一次工程就会触发全库重扫
     /// </summary>
     private static string GetFolderFingerprintFast(string folder)
     {
@@ -474,21 +475,45 @@ public static class FileManager
                 return Guid.CreateVersion7().ToString();
             }
 
-            // 初始累加根目录的 Ticks
-            var totalTicks = dirInfo.LastWriteTime.Ticks;
-            var dirCount = 0;
+            long hash = 17;
+            var fileCount = 0;
+            Walk(dirInfo, 0);
 
-            // 递归遍历所有子目录以检测深层变化
-            var subDirs = dirInfo.EnumerateDirectories("*", SearchOption.AllDirectories);
-            foreach (var subDir in subDirs)
+            void Walk(DirectoryInfo dir, int depth)
             {
-                totalTicks += subDir.LastWriteTime.Ticks;
-                dirCount++;
+                if (depth > 16)
+                {
+                    return;
+                }
+                foreach (var file in dir.EnumerateFiles())
+                {
+                    if (!Data.SupportedAudioTypes.Contains(file.Extension.ToLowerInvariant()))
+                    {
+                        continue;
+                    }
+                    hash = (hash * 31 + file.Length + (file.LastWriteTimeUtc.Ticks % 100000007)) % 1000000007;
+                    fileCount++;
+                }
+                foreach (var sub in dir.EnumerateDirectories())
+                {
+                    if (
+                        sub.Name.StartsWith('.')
+                        || sub.Name.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("obj", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("refs", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("tmp", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("packages", StringComparison.OrdinalIgnoreCase)
+                        || sub.Name.Equals("artifacts", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+                    Walk(sub, depth + 1);
+                }
             }
 
-            var fingerprint =
-                $"{totalTicks}-{dirCount}-{CultureInfo.CurrentUICulture.Name.ToLowerInvariant()}";
-            return fingerprint;
+            return $"{fileCount}-{hash}-{CultureInfo.CurrentUICulture.Name.ToLowerInvariant()}";
         }
         catch (Exception ex)
         {
