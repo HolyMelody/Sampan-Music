@@ -706,8 +706,19 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     {
         var menu = new MenuFlyout();
 
-        var showItem = new MenuFlyoutItem { Text = "显示主窗口", Icon = new FontIcon { Glyph = "\uE7B7" } };
+        var showItem = new MenuFlyoutItem
+        {
+            Text = Settings.IslandLastMode ? "回到专注模式" : "显示主窗口",
+            Icon = new FontIcon { Glyph = "\uE7B7" },
+        };
         showItem.Click += (_, _) => ShowWindowFromTray();
+
+        var switchItem = new MenuFlyoutItem
+        {
+            Text = Settings.IslandLastMode ? "切换到主界面" : "切换到专注模式",
+            Icon = new FontIcon { Glyph = "\uE8AB" },
+        };
+        switchItem.Click += (_, _) => SwitchSurface();
 
         var playItem = new MenuFlyoutItem
         {
@@ -729,6 +740,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         exitItem.Click += (_, _) => ExitFromTray();
 
         menu.Items.Add(showItem);
+        menu.Items.Add(switchItem);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(prevItem);
         menu.Items.Add(playItem);
@@ -740,10 +752,64 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         return menu;
     }
 
+    /// <summary>
+    /// 托盘图标只是把"上次用的那个界面"还回来，不替用户换模式：
+    /// 上次停在专注模式，点图标就回岛；上次在主界面，点图标就回主界面。
+    /// 想换模式走右键菜单里的"切换模式"。
+    /// </summary>
     private void ShowWindowFromTray()
     {
+        _logger.ZLogInformation($"托盘恢复: lastMode={Settings.IslandLastMode}, islandOpen={Data.MiniPlayerWindow is not null}");
+        if (Settings.IslandLastMode)
+        {
+            try
+            {
+                Data.MiniPlayerWindow ??= new Views.MiniPlayerWindow();
+                Data.MiniPlayerWindow.ShowAndFocus();
+                EnterFocusMode();
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.ZLogInformation($"托盘恢复专注模式失败: {ex.Message}");
+                Data.MiniPlayerWindow = null;
+                ExitFocusMode();
+                return;
+            }
+        }
         this.Show();
         this.Activate();
+    }
+
+    /// <summary>
+    /// 显式切换模式：主界面 ⇄ 专注模式。托盘右键菜单里那一项。
+    /// </summary>
+    private void SwitchSurface()
+    {
+        _logger.ZLogInformation($"切换模式: from={(Settings.IslandLastMode ? "Focus" : "Main")}");
+        if (Settings.IslandLastMode)
+        {
+            if (Data.MiniPlayerWindow is not null)
+            {
+                Data.MiniPlayerWindow.RestoreMain();
+            }
+            else
+            {
+                ExitFocusMode();
+            }
+            return;
+        }
+        try
+        {
+            Data.MiniPlayerWindow ??= new Views.MiniPlayerWindow();
+            Data.MiniPlayerWindow.ShowAndFocus();
+            EnterFocusMode();
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogInformation($"切换到专注模式失败: {ex.Message}");
+            ExitFocusMode();
+        }
     }
 
     private void ExitFromTray()

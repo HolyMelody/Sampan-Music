@@ -24,8 +24,8 @@ namespace UntamedMusicPlayer.Views;
 /// </summary>
 public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 {
-    private const int CapsuleWidthDip = 400;
-    private const int CapsuleHeightDip = 140;
+    private const int CapsuleWidthDip = 344;
+    private const int CapsuleHeightDip = 112;
 
     /// <summary>
     /// 专注时长每累计这么多秒落一次盘，避免每秒写设置
@@ -267,26 +267,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         var songTitle = song?.Title ?? title;
         var lyric = CleanLyric(manager?.CurrentLyricContent, songTitle);
 
-        // 下一句：从当前行往后找第一条真正的歌词（跳过制作信息），压在下面当预览
-        string? next = null;
-        if (lyric is not null && manager is not null)
-        {
-            var slices = manager.CurrentLyricSlices;
-            var index = manager.CurrentLyricIndex;
-            for (var i = index + 1; i >= 0 && i < slices.Count; i++)
-            {
-                var candidate = CleanLyric(slices[i].Content, songTitle);
-                if (candidate is null || string.Equals(candidate, lyric, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-                next = candidate;
-                break;
-            }
-        }
-
         SubText.Text = lyric ?? (song is null ? "点击唱片开始播放" : "暂无歌词");
-        SubTextNext.Text = next ?? "";
     }
 
     /// <summary>
@@ -416,7 +397,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         VolumeFill.Margin = new Thickness(trackLeft, 0, 0, 0);
         VolumeFill.Width = filled;
         VolumeKnob.Margin = new Thickness(
-            Math.Clamp(trackLeft + filled - 5.5, 0, Math.Max(0, width - 11)),
+            Math.Clamp(trackLeft + filled - 5, 0, Math.Max(0, width - 10)),
             0,
             0,
             0
@@ -741,15 +722,13 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         RestoreMain();
     }
 
-    private void RestoreMain()
+    internal void RestoreMain()
     {
         _closingOnPurpose = true;
         PersistFocus();
-        if (Data.MainWindow is not null)
-        {
-            Data.MainWindow.AppWindow.Show();
-            Data.MainWindow.Activate();
-        }
+        PersistPosition();
+        // 走主窗那条统一出口：它会把"上次停在主界面"写回去，并把前台顶到主窗
+        Data.MainWindow?.ExitFocusMode();
         Close();
     }
 
