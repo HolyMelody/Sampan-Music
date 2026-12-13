@@ -41,6 +41,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private IntPtr _hoverHwnd;
     private int _hoverCursorX = int.MinValue;
     private int _hoverCursorY = int.MinValue;
+    private RECT _hoverRect;
     private string _todayKey;
     private int _focusSeconds;
     private bool _volumeDragging;
@@ -842,14 +843,25 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         {
             return;
         }
-        if (p.X == _hoverCursorX && p.Y == _hoverCursorY)
+
+        if (_hoverHwnd == IntPtr.Zero || !GetWindowRect(_hoverHwnd, out var rect))
         {
             return;
         }
+
+        // 光标和窗口都没动才算真没变化。岛被拖着走时光标可以一动不动地停在原处，
+        // 只看光标会漏掉"窗口挪到光标底下"这一次翻转
+        var sameSpot =
+            p.X == _hoverCursorX
+            && p.Y == _hoverCursorY
+            && rect.Left == _hoverRect.Left
+            && rect.Top == _hoverRect.Top
+            && rect.Right == _hoverRect.Right
+            && rect.Bottom == _hoverRect.Bottom;
         _hoverCursorX = p.X;
         _hoverCursorY = p.Y;
-
-        if (_hoverHwnd == IntPtr.Zero || !GetWindowRect(_hoverHwnd, out var rect))
+        _hoverRect = rect;
+        if (sameSpot)
         {
             return;
         }
@@ -871,23 +883,18 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     /// <summary>
     /// 音量、上下曲、右上三键、今日专注平时不占视线，指针进岛才淡入；出岛立刻退场。
-    /// 专注时长要连宽度一起让出来，所以进场先给 Visible 再抬透明度，出场反过来。
+    /// 底行那一格是歌名与专注时长互换：静置看歌名（独占整行），悬停看专注，字数都不会被挤断。
     /// </summary>
     private void ShowHoverChrome(bool show)
     {
-        if (show)
-        {
-            FocusText.Visibility = Visibility.Visible;
-            FocusText.Opacity = 1;
-        }
-        else
-        {
-            FocusText.Opacity = 0;
-            FocusText.Visibility = Visibility.Collapsed;
-        }
+        TitleText.Opacity = show ? 0 : 1;
+        FocusText.Opacity = show ? 1 : 0;
+
+        // 上下曲静置时连宽度一起收掉，歌名才能用到右边那 41px；收起后也不再是无形的点击热区
+        TrackButtons.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        TrackButtons.Opacity = show ? 1 : 0;
 
         VolumeRow.Opacity = show ? 1 : 0;
-        TrackButtons.Opacity = show ? 1 : 0;
         WindowButtons.Opacity = show ? 1 : 0;
     }
 

@@ -428,48 +428,50 @@
                     </Button>
                 </StackPanel>
 
-                <!--  底：歌名（从主视觉撤到这里）+ 今日专注（指针进入才淡入）+ 进度 + 上下曲  -->
-                <Grid Grid.Row="1" Margin="94,0,6,2">
+                <!--  底：静置时歌名独占整行，悬停时上下曲回来、歌名让位给今日专注，同一格互换不挤字  -->
+                <Grid Grid.Row="1" Margin="94,1,6,2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="TitleText"
-                               Grid.Column="0"
-                               Margin="0,0,8,0"
-                               VerticalAlignment="Center"
-                               FontSize="9.5"
-                               Foreground="#59FFFFFF"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap"/>
-                    <TextBlock x:Name="FocusText"
-                               Grid.Column="1"
-                               Margin="0,0,8,0"
-                               VerticalAlignment="Center"
-                               FontSize="10"
-                               Foreground="#8D95A6"
-                               Text="专注 0 分"
-                               Opacity="0"
-                               Visibility="Collapsed">
-                        <TextBlock.OpacityTransition>
-                            <ScalarTransition Duration="0:0:0.14"/>
-                        </TextBlock.OpacityTransition>
-                    </TextBlock>
+                    <Grid Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock x:Name="TitleText"
+                                   VerticalAlignment="Center"
+                                   FontSize="9.5"
+                                   Foreground="#59FFFFFF"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap">
+                            <TextBlock.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.12"/>
+                            </TextBlock.OpacityTransition>
+                        </TextBlock>
+                        <TextBlock x:Name="FocusText"
+                                   VerticalAlignment="Center"
+                                   FontSize="10"
+                                   Foreground="#8D95A6"
+                                   Text="专注 0 分"
+                                   TextWrapping="NoWrap"
+                                   Opacity="0">
+                            <TextBlock.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.12"/>
+                            </TextBlock.OpacityTransition>
+                        </TextBlock>
+                    </Grid>
                     <TextBlock x:Name="ProgressText"
-                               Grid.Column="2"
+                               Grid.Column="1"
                                Margin="0,0,8,0"
                                VerticalAlignment="Center"
                                FontSize="10"
                                Foreground="#6C7486"
                                Text="0:00 / 0:00"/>
                     <StackPanel x:Name="TrackButtons"
-                                Grid.Column="3"
+                                Grid.Column="2"
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="1"
-                                Opacity="0">
+                                Opacity="0"
+                                Visibility="Collapsed">
                         <StackPanel.OpacityTransition>
                             <ScalarTransition Duration="0:0:0.14"/>
                         </StackPanel.OpacityTransition>
