@@ -127,18 +127,16 @@ public sealed partial class RootPlayBarViewModel : ObservableObject
     public void MiniButton_Click(object _1, RoutedEventArgs _2)
     {
         // 专注模式：主界面收起，只留灵动岛；点岛右上角的回主界面键再切回来
-        Data.MainWindow?.EnterFocusMode();
+        // 顺序要紧：先把岛顶到前台，再收主界面。反过来的话前台空了一瞬，
+        // 系统就不认这次激活，用户点黑胶的头一下会被拿去"激活窗口"用掉。
         try
         {
             if (Data.MiniPlayerWindow is null)
             {
                 Data.MiniPlayerWindow = new MiniPlayerWindow();
             }
-            else
-            {
-                Data.MiniPlayerWindow.AppWindow.Show();
-            }
-            Data.MiniPlayerWindow.Activate();
+            Data.MiniPlayerWindow.ShowAndFocus();
+            Data.MainWindow?.EnterFocusMode();
         }
         catch (Exception)
         {

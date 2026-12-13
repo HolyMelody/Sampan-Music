@@ -24,7 +24,7 @@ namespace UntamedMusicPlayer.Views;
 /// </summary>
 public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 {
-    private const int CapsuleWidthDip = 344;
+    private const int CapsuleWidthDip = 400;
     private const int CapsuleHeightDip = 140;
 
     /// <summary>
@@ -35,7 +35,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private readonly DispatcherTimer _focusTimer;
     private string _todayKey;
     private int _focusSeconds;
-    private bool _syncVolume;
+    private bool _volumeDragging;
 
     private bool _dragging;
     private PointInt32 _dragOrigin;
@@ -62,6 +62,28 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    /// <summary>
+    /// 把岛顶到真前台。主界面一收起，前台就落到别的程序上，
+    /// 那时候第一次点黑胶会被系统拿去"激活窗口"用掉，表现就是"点了没反应"。
+    /// </summary>
+    public void ShowAndFocus()
+    {
+        AppWindow.Show();
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (hwnd == IntPtr.Zero)
+        {
+            Activate();
+            return;
+        }
+        // 先把前台接到手上（此刻前台还是主界面，同一个进程，系统才认这次切换），
+        // 再接键盘焦点。反过来的话 Activate 先落地、前台被系统收回，之后谁都抢不回来。
+        SetForegroundWindow(hwnd);
+        Activate();
+    }
 
     public MiniPlayerWindow()
     {
@@ -98,6 +120,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         UpdateText();
         ApplySpin();
         SyncVolumeUi();
+        UpdateProgress();
         UpdateFocusText();
     }
 
@@ -186,6 +209,10 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             case nameof(SharedPlaybackState.IsMute):
                 SyncVolumeUi();
                 break;
+            case nameof(SharedPlaybackState.CurrentPlayingTime):
+            case nameof(SharedPlaybackState.TotalPlayingTime):
+                UpdateProgress();
+                break;
         }
     }
 
@@ -200,7 +227,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void UpdateText()
     {
         var song = Data.PlayState.CurrentSong;
-        // 空间就这点：只有"歌名 - 歌手"一行，下面整行让给歌词
+        // 空间就这点：一行"歌名 - 歌手"，下面两句歌词
         var artists = song?.ArtistsStr?.Trim();
         if (artists == "SongInfo_UnknownArtist".GetLocalized())
         {
@@ -213,19 +240,75 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
                 : $"{song.Title} - {artists}";
         TitleText.Text = title;
 
-        var lyric = Data.LyricManager?.CurrentLyricContent?.Trim();
-        // lrc 第一行常常就是"歌名 - 歌手"，跟上面那行重了就不显示；
-        // "词：Ediq""曲：""编曲：""和声："这类制作信息也不是歌词，一并跳过
-        if (!string.IsNullOrWhiteSpace(lyric)
-            && (string.Equals(lyric, title, StringComparison.Ordinal) || IsLyricMeta(lyric)))
+        var manager = Data.LyricManager;
+        var songTitle = song?.Title ?? title;
+        var lyric = CleanLyric(manager?.CurrentLyricContent, songTitle);
+
+        // 下一句：从当前行往后找第一条真正的歌词（跳过制作信息），压在下面当预览
+        string? next = null;
+        if (lyric is not null && manager is not null)
         {
-            lyric = null;
+            var slices = manager.CurrentLyricSlices;
+            var index = manager.CurrentLyricIndex;
+            for (var i = index + 1; i >= 0 && i < slices.Count; i++)
+            {
+                var candidate = CleanLyric(slices[i].Content, songTitle);
+                if (candidate is null || string.Equals(candidate, lyric, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                next = candidate;
+                break;
+            }
         }
-        SubText.Text = !string.IsNullOrWhiteSpace(lyric)
-            ? lyric
-            : song is null
-                ? "点击黑胶开始播放"
-                : "";
+
+        SubText.Text = lyric ?? (song is null ? "点击唱片开始播放" : "暂无歌词");
+        SubTextNext.Text = next ?? "";
+    }
+
+    /// <summary>
+    /// 歌词行清洗：多行取最后一行，"歌名"/"歌名 - 歌手"这种重复行与"词：xxx"这种制作信息都不要。
+    /// </summary>
+    private static string? CleanLyric(string? raw, string songTitle)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+        var lines = raw.Split(
+            '\n',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+        );
+        if (lines.Length == 0)
+        {
+            return null;
+        }
+        var line = lines[^1];
+        if (
+            string.Equals(line, songTitle, StringComparison.Ordinal)
+            || (songTitle.Length > 0 && line.StartsWith(songTitle + " - ", StringComparison.Ordinal))
+            || IsLyricMeta(line)
+            || IsLyricPureSymbol(line)
+        )
+        {
+            return null;
+        }
+        return line;
+    }
+
+    /// <summary>
+    /// "-"、"……"、"——"这种只有标点的行，不是歌词。
+    /// </summary>
+    private static bool IsLyricPureSymbol(string line)
+    {
+        foreach (var c in line)
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>
@@ -235,6 +318,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     [
         "作词", "作曲", "编曲", "词", "曲", "原唱", "翻唱", "和声", "伴唱", "配唱", "演唱",
         "制作", "监制", "出品", "发行", "策划", "统筹", "录音", "混音", "母带", "后期", "编辑",
+        "美工", "美术", "视觉", "设计", "海报", "摄影", "字幕", "特效", "动画", "剪辑",
         "吉他", "贝斯", "鼓", "键盘", "钢琴", "弦乐", "小提琴", "大提琴", "二胡", "古筝", "琵琶", "笛", "箫", "口琴",
         "封面", "插画", "文案", "校对", "翻译", "鸣谢", "感谢", "版权", "声明",
         "微博", "b站", "抖音", "快手", "小红书", "公众号", "网易云", "QQ音乐", "酷狗", "视频号", "音乐人", "巡演",
@@ -259,6 +343,8 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     {
         var playing = Data.PlayState.PlayState is MediaPlaybackState.Playing;
         PlayGlyphIcon.Glyph = playing ? "\uE769" : "\uE768";
+        // 唱臂：播放时压在盘上，暂停 / 没放歌时抬起来
+        ArmRotate.Angle = playing ? -2 : -30;
 
         if (playing)
         {
@@ -286,10 +372,32 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     private void SyncVolumeUi()
     {
-        _syncVolume = true;
-        VolumeSlider.Value = Math.Clamp(Data.PlayState.Volume, 0, 100);
-        _syncVolume = false;
+        RenderVolume(Data.PlayState.Volume);
         UpdateVolumeIcon();
+    }
+
+    /// <summary>
+    /// 按百分比画填充和圆钮：轨道两端各留 6px，圆钮压在填充末端，不会被容器切掉一半。
+    /// </summary>
+    private void RenderVolume(double percent)
+    {
+        var width = VolumeBar.ActualWidth;
+        if (width <= 0)
+        {
+            return;
+        }
+        var clamped = Math.Clamp(percent, 0, 100);
+        var trackLeft = 6.0;
+        var trackWidth = Math.Max(0, width - 12);
+        var filled = trackWidth * (clamped / 100.0);
+        VolumeFill.Margin = new Thickness(trackLeft, 0, 0, 0);
+        VolumeFill.Width = filled;
+        VolumeKnob.Margin = new Thickness(
+            Math.Clamp(trackLeft + filled - 5.5, 0, Math.Max(0, width - 11)),
+            0,
+            0,
+            0
+        );
     }
 
     private void UpdateVolumeIcon()
@@ -298,14 +406,71 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         VolumeIcon.Glyph = muted ? "\uE74F" : "\uE767";
     }
 
-    private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    private void VolumeBar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (_syncVolume)
+        RenderVolume(Data.PlayState.Volume);
+    }
+
+    private void VolumeBar_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        _volumeDragging = true;
+        VolumeBar.CapturePointer(e.Pointer);
+        SetVolumeFromPoint(e.GetCurrentPoint(VolumeBar).Position.X);
+        e.Handled = true;
+    }
+
+    private void VolumeBar_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_volumeDragging)
         {
             return;
         }
-        Data.PlayState.Volume = e.NewValue;
+        SetVolumeFromPoint(e.GetCurrentPoint(VolumeBar).Position.X);
+        e.Handled = true;
+    }
+
+    private void VolumeBar_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_volumeDragging)
+        {
+            return;
+        }
+        _volumeDragging = false;
+        VolumeBar.ReleasePointerCapture(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void SetVolumeFromPoint(double x)
+    {
+        var width = VolumeBar.ActualWidth;
+        if (width <= 0)
+        {
+            return;
+        }
+        var trackLeft = 6.0;
+        var trackWidth = Math.Max(1, width - 12);
+        var percent = Math.Clamp((x - trackLeft) / trackWidth * 100.0, 0, 100);
+        Data.PlayState.Volume = percent;
+        RenderVolume(percent);
         UpdateVolumeIcon();
+    }
+
+    /// <summary>
+    /// 底部中间那格：当前进度 / 总时长。
+    /// </summary>
+    private void UpdateProgress()
+    {
+        var state = Data.PlayState;
+        ProgressText.Text = $"{Clock(state.CurrentPlayingTime)} / {Clock(state.TotalPlayingTime)}";
+    }
+
+    private static string Clock(TimeSpan value)
+    {
+        var total = (int)Math.Max(0, value.TotalSeconds);
+        var hours = total / 3600;
+        var minutes = (total % 3600) / 60;
+        var seconds = total % 60;
+        return hours > 0 ? $"{hours}:{minutes:D2}:{seconds:D2}" : $"{minutes}:{seconds:D2}";
     }
 
     private void FocusTimer_Tick(object? sender, object e)

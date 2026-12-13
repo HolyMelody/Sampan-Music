@@ -12,7 +12,7 @@
             <Storyboard x:Name="VinylSpin" RepeatBehavior="Forever">
                 <DoubleAnimation Storyboard.TargetName="VinylVisual"
                                  Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
-                                 From="0" To="360" Duration="0:0:9"/>
+                                 From="0" To="360" Duration="0:0:4.5"/>
             </Storyboard>
             <Storyboard x:Name="BreathStory">
                 <DoubleAnimation Storyboard.TargetName="BreathScale"
@@ -112,76 +112,119 @@
             </Border.ContextFlyout>
 
             <Grid>
+                <!--  顶上一束极淡的玻璃光：黑胶囊有了这一层才不像一块纯色塑料  -->
+                <Border IsHitTestVisible="False" CornerRadius="23">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,0.3">
+                            <GradientStop Offset="0" Color="#16FFFFFF"/>
+                            <GradientStop Offset="0.35" Color="#06FFFFFF"/>
+                            <GradientStop Offset="1" Color="#00FFFFFF"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
                 <Grid Padding="10,6,8,6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="28"/>
                 </Grid.RowDefinitions>
 
-                <!--  左：黑胶（点黑胶即播放 / 暂停）  -->
+                <!--  左：唱片 + 唱臂（点唱片即播放 / 暂停）  -->
                 <Grid Grid.RowSpan="2"
-                      Width="96"
+                      Width="108"
                       HorizontalAlignment="Left"
-                      VerticalAlignment="Stretch">
-                    <Grid Width="82" Height="82"
-                          Margin="4,0,0,8"
+                      VerticalAlignment="Center"
+                      Height="108">
+                    <Grid Width="92" Height="92"
                           HorizontalAlignment="Left"
-                          VerticalAlignment="Bottom"
-                          Background="Transparent">
+                          VerticalAlignment="Center">
                         <Grid.RenderTransform>
-                            <ScaleTransform x:Name="BreathScale" CenterX="41" CenterY="41"/>
+                            <ScaleTransform x:Name="BreathScale" CenterX="46" CenterY="46"/>
                         </Grid.RenderTransform>
 
                         <Grid x:Name="VinylVisual">
                             <Grid.RenderTransform>
-                                <RotateTransform x:Name="VinylRotate" Angle="0" CenterX="41" CenterY="41"/>
+                                <RotateTransform x:Name="VinylRotate" Angle="0" CenterX="46" CenterY="46"/>
                             </Grid.RenderTransform>
 
-                            <Ellipse Width="82" Height="82">
+                            <!--  盘身比胶囊底亮两档：黑底上得先看出一张盘，才谈得上看出它在转  -->
+                            <Ellipse Width="92" Height="92">
                                 <Ellipse.Fill>
                                     <RadialGradientBrush>
-                                        <GradientStop Offset="0" Color="#1A1A20"/>
-                                        <GradientStop Offset="0.45" Color="#111116"/>
-                                        <GradientStop Offset="0.85" Color="#0A0A0D"/>
-                                        <GradientStop Offset="1" Color="#060607"/>
+                                        <GradientStop Offset="0" Color="#3A3A46"/>
+                                        <GradientStop Offset="0.48" Color="#23232B"/>
+                                        <GradientStop Offset="0.86" Color="#181820"/>
+                                        <GradientStop Offset="1" Color="#111116"/>
                                     </RadialGradientBrush>
                                 </Ellipse.Fill>
                             </Ellipse>
-                            <Ellipse Width="82" Height="82" Stroke="#3DFFFFFF" StrokeThickness="0.8"/>
-                            <Ellipse Width="76" Height="76" Stroke="#1FFFFFFF" StrokeThickness="0.5"/>
-                            <Ellipse Width="69" Height="69" Stroke="#18FFFFFF" StrokeThickness="0.5"/>
-                            <Ellipse Width="62" Height="62" Stroke="#12FFFFFF" StrokeThickness="0.5"/>
-                            <!--  沟槽：两条不对称弧线，转起来才有唱片质感  -->
-                            <Path Data="M 41,3 A 38,38 0 0 1 79,41" Stroke="#33FFFFFF" StrokeThickness="0.8"/>
-                            <Path Data="M 6,41 A 35,35 0 0 0 41,76" Stroke="#26FFFFFF" StrokeThickness="0.8"/>
-                            <!--  斜向高光，黑胶的塑料反光  -->
-                            <Ellipse Width="82" Height="82" Opacity="0.55">
-                                <Ellipse.Fill>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Offset="0" Color="#2BFFFFFF"/>
-                                        <GradientStop Offset="0.34" Color="Transparent"/>
-                                        <GradientStop Offset="0.68" Color="Transparent"/>
-                                        <GradientStop Offset="1" Color="#38FFFFFF"/>
-                                    </LinearGradientBrush>
-                                </Ellipse.Fill>
-                            </Ellipse>
-                            <!--  中心米色盘：约 46% 直径，更接近黑胶的比例  -->
-                            <Ellipse Width="38" Height="38">
+                            <Ellipse Width="92" Height="92" Stroke="#B0FFFFFF" StrokeThickness="1"/>
+                            <!--  沟槽：几条不对称弧线，盘一转肉眼立刻能看出来  -->
+                            <Path Data="M 46,2.5 A 43.5,43.5 0 0 1 89.5,46" Stroke="#96FFFFFF" StrokeThickness="1.6"/>
+                            <Path Data="M 2.5,46 A 43.5,43.5 0 0 1 46,89.5" Stroke="#5AFFFFFF" StrokeThickness="1.4"/>
+                            <Path Data="M 46,8 A 38,38 0 0 0 8,46" Stroke="#78FFFFFF" StrokeThickness="1.2"/>
+                            <Path Data="M 46,84 A 38,38 0 0 0 84,46" Stroke="#4CFFFFFF" StrokeThickness="1.2"/>
+                            <Path Data="M 46,15 A 31,31 0 0 1 77,46" Stroke="#62FFFFFF" StrokeThickness="1.1"/>
+                            <!--  一道亮反光  -->
+                            <Path Data="M 16,20 A 44,44 0 0 1 62,6" Stroke="#A8FFFFFF" StrokeThickness="2.4"/>
+                            <!--  中心米色盘  -->
+                            <Ellipse Width="40" Height="40">
                                 <Ellipse.Fill>
                                     <RadialGradientBrush>
-                                        <GradientStop Offset="0" Color="#F0E2C8"/>
-                                        <GradientStop Offset="0.6" Color="#D8C3A0"/>
-                                        <GradientStop Offset="1" Color="#B49C77"/>
+                                        <GradientStop Offset="0" Color="#F6E9D2"/>
+                                        <GradientStop Offset="0.62" Color="#DCC7A6"/>
+                                        <GradientStop Offset="1" Color="#B9A17C"/>
                                     </RadialGradientBrush>
                                 </Ellipse.Fill>
                             </Ellipse>
-                            <Ellipse Width="38" Height="38" Stroke="#4DFFFFFF" StrokeThickness="0.6"/>
-                            <Ellipse Width="3" Height="3" Fill="#0B0B0E" Opacity="0.9"/>
+                            <!--  标签上一道偏心的刻字条：跟着盘一起转，观感上"明显在转"  -->
+                            <Rectangle Width="18" Height="2.5"
+                                       Margin="0,-20,0,0"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Fill="#7A5B3A"
+                                       Opacity="0.85"/>
+                            <Ellipse Width="40" Height="40" Stroke="#5CFFFFFF" StrokeThickness="0.6"/>
+                            <Ellipse Width="3.4" Height="3.4" Fill="#0B0B0E"/>
+                        </Grid>
+
+                        <!--  唱臂：银灰金属臂，压下来搭在盘上；暂停时抬起来  -->
+                        <Grid x:Name="Tonearm"
+                              Width="92"
+                              Height="92"
+                              Opacity="0.92"
+                              IsHitTestVisible="False">
+                            <Grid.RenderTransform>
+                                <RotateTransform x:Name="ArmRotate" Angle="0" CenterX="82" CenterY="9"/>
+                            </Grid.RenderTransform>
+                            <Path Data="M 82,9 L 58,30" Stroke="#C3CAD8" StrokeThickness="3.4" StrokeLineJoin="Round"/>
+                            <Path Data="M 82,9 L 58,30" Stroke="#F4F7FC" StrokeThickness="1.4" StrokeLineJoin="Round"/>
+                            <!--  转轴底座  -->
+                            <Ellipse Width="11" Height="11"
+                                     Margin="76.5,3.5,0,0"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Top"
+                                     Fill="#B9C1D0"/>
+                            <Ellipse Width="4.6" Height="4.6"
+                                     Margin="79.7,6.7,0,0"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Top"
+                                     Fill="#5B6373"/>
+                            <!--  针头  -->
+                            <Ellipse Width="7" Height="7"
+                                     Margin="54.5,26.5,0,0"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Top"
+                                     Fill="#DEE3EC"/>
+                            <Ellipse Width="3" Height="3"
+                                     Margin="56.5,28.5,0,0"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Top"
+                                     Fill="#6E7686"/>
                         </Grid>
 
                         <!--  悬停浮出播放 / 暂停符号（不跟着转）  -->
-                        <Grid x:Name="PlayGlyph" Width="82" Height="82" Opacity="0" IsHitTestVisible="False">
-                            <Ellipse Width="30" Height="30" Fill="#CC000000"/>
+                        <Grid x:Name="PlayGlyph" Width="92" Height="92" Opacity="0" IsHitTestVisible="False">
+                            <Ellipse Width="32" Height="32" Fill="#CC000000"/>
                             <FontIcon x:Name="PlayGlyphIcon"
                                       FontFamily="Segoe MDL2 Assets"
                                       FontSize="12"
@@ -190,27 +233,32 @@
                         </Grid>
 
                         <!--  点击热区  -->
-                        <Grid Width="82" Height="82" Background="Transparent" PointerPressed="Vinyl_PointerPressed"/>
+                        <Grid Width="92" Height="92" Background="Transparent" PointerPressed="Vinyl_PointerPressed"/>
                     </Grid>
                 </Grid>
 
-                <!--  中：歌名 + 歌词 + 音量  -->
+                <!--  中：歌名 + 当前歌词 + 下一句（淡）+ 音量  -->
                 <StackPanel Grid.Row="0"
-                            Margin="98,6,82,0"
+                            Margin="112,2,84,0"
                             VerticalAlignment="Top"
-                            Spacing="2">
+                            Spacing="1">
                     <TextBlock x:Name="TitleText"
-                               FontSize="16"
+                               FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#F6F7FB"
                                TextTrimming="CharacterEllipsis"
                                TextWrapping="NoWrap"/>
                     <TextBlock x:Name="SubText"
-                               FontSize="11"
-                               Foreground="#8B93A8"
+                               FontSize="12"
+                               Foreground="#C6CEDD"
                                TextTrimming="CharacterEllipsis"
                                TextWrapping="NoWrap"/>
-                    <Grid Margin="0,10,0,0" ColumnSpacing="6">
+                    <TextBlock x:Name="SubTextNext"
+                               FontSize="11"
+                               Foreground="#7C8496"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap"/>
+                    <Grid Margin="0,10,0,0" ColumnSpacing="7">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
@@ -222,22 +270,36 @@
                                   FontSize="11"
                                   Foreground="#8B93A8"
                                   Glyph="&#xE767;"/>
-                        <Slider x:Name="VolumeSlider"
-                                Grid.Column="1"
-                                Height="18"
-                                Padding="0"
-                                Minimum="0" Maximum="100"
-                                StepFrequency="1"
-                                IsThumbToolTipEnabled="False"
-                                ValueChanged="VolumeSlider_ValueChanged"
-                                VerticalAlignment="Center">
-                            <Slider.Resources>
-                                <SolidColorBrush x:Key="SliderTrackFill" Color="#2EFFFFFF"/>
-                                <SolidColorBrush x:Key="SliderTrackValueFill" Color="#D9C6A5"/>
-                                <SolidColorBrush x:Key="SliderThumbBackground" Color="#D9C6A5"/>
-                                <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="#00000000"/>
-                            </Slider.Resources>
-                        </Slider>
+                        <!--  音量条自绘：轨道 + 填充 + 圆形旋钮，圆钮不会被容器切成半个  -->
+                        <Grid x:Name="VolumeBar"
+                              Grid.Column="1"
+                              Height="22"
+                              VerticalAlignment="Center"
+                              Background="Transparent"
+                              PointerPressed="VolumeBar_PointerPressed"
+                              PointerMoved="VolumeBar_PointerMoved"
+                              PointerReleased="VolumeBar_PointerReleased"
+                              PointerCaptureLost="VolumeBar_PointerReleased"
+                              SizeChanged="VolumeBar_SizeChanged">
+                            <Border Height="3"
+                                    Margin="6,0"
+                                    VerticalAlignment="Center"
+                                    Background="#2EFFFFFF"
+                                    CornerRadius="1.5"/>
+                            <Border x:Name="VolumeFill"
+                                    Height="3"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Left"
+                                    Background="#D9C6A5"
+                                    CornerRadius="1.5"
+                                    Width="0"/>
+                            <Ellipse x:Name="VolumeKnob"
+                                     Width="11"
+                                     Height="11"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Center"
+                                     Fill="#EEDFC4"/>
+                        </Grid>
                     </Grid>
                 </StackPanel>
 
@@ -280,21 +342,27 @@
                     </Button>
                 </StackPanel>
 
-                <!--  底：今日专注（居中，和 Lofi 同位）+ 上一曲下一曲  -->
-                <Grid Grid.Row="1" Grid.ColumnSpan="1" Margin="98,0,8,0">
+                <!--  底：今日专注（左）+ 播放进度（中）+ 上一曲下一曲（右），一行填满  -->
+                <Grid Grid.Row="1" Margin="112,0,8,2">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="FocusText"
                                Grid.Column="0"
-                               Margin="0,0,0,2"
-                               HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                FontSize="11"
                                Foreground="#9AA1B2"
                                Text="Today Focus: 0 min"/>
-                    <StackPanel Grid.Column="1"
+                    <TextBlock x:Name="ProgressText"
+                               Grid.Column="1"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Foreground="#767E90"
+                               Text="0:00 / 0:00"/>
+                    <StackPanel Grid.Column="2"
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="2">
@@ -303,9 +371,8 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Style="{StaticResource FlatIconButton}"
-                            Click="Previous_Click"
-                                CornerRadius="6"
-                                >
+                                Click="Previous_Click"
+                                CornerRadius="6">
                             <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AAB2C4" Glyph="&#xE892;"/>
                         </Button>
                         <Button Width="22" Height="22"
@@ -314,8 +381,7 @@
                                 BorderThickness="0"
                                 Style="{StaticResource FlatIconButton}"
                                 Click="Next_Click"
-                                CornerRadius="6"
-                                >
+                                CornerRadius="6">
                             <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AAB2C4" Glyph="&#xE893;"/>
                         </Button>
                     </StackPanel>

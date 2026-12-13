@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.Messaging;
@@ -401,6 +402,57 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         _windowHandle = WindowNative.GetWindowHandle(this); // 获取窗口句柄
         SubclassWindow(); // 子类化窗口以接收 WM_HOTKEY 消息
         RegisterGlobalHotKeys(); // 注册全局热键
+        _ = RestoreLastModeAsync(); // 上次停在专注模式就直接回到岛上
+    }
+
+    /// <summary>
+    /// 记住上次用的是哪个界面：上次在专注模式，这次启动也直接进岛。
+    /// </summary>
+    private async Task RestoreLastModeAsync()
+    {
+        await Task.Delay(2500);
+        // 设置服务这套是异步二次编码的，启动这一瞬间不一定读到位，直接看盘上那份更稳
+        if (!ReadIslandLastModeFromDisk() || Data.MiniPlayerWindow is not null)
+        {
+            return;
+        }
+        try
+        {
+            Data.MiniPlayerWindow = new Views.MiniPlayerWindow();
+            Data.MiniPlayerWindow.ShowAndFocus();
+            EnterFocusMode();
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogInformation($"恢复专注模式失败: {ex.Message}");
+            ExitFocusMode();
+        }
+    }
+
+    /// <summary>
+    /// 直接从设置文件里看上次是不是停在专注模式（"IslandLastMode":"true"）。
+    /// </summary>
+    private static bool ReadIslandLastModeFromDisk()
+    {
+        try
+        {
+            var path = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UntamedMusicPlayer",
+                "ApplicationData",
+                "LocalSettings.json"
+            );
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+            var text = File.ReadAllText(path);
+            return text.Contains("\"IslandLastMode\":\"true\"", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     // 窗口过程委托
@@ -734,6 +786,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     /// </summary>
     internal void EnterFocusMode()
     {
+        Settings.IslandLastMode = true;
         AppWindow.Hide();
     }
 
@@ -742,8 +795,14 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     /// </summary>
     internal void ExitFocusMode()
     {
+        Settings.IslandLastMode = false;
         AppWindow.Show();
         Activate();
+        // Activate 只是请求，前台空闲时会被系统拒；直接顶一下，回主界面后点歌才一下就行
+        if (_windowHandle != 0)
+        {
+            ExternFunction.SetForegroundWindow((nint)_windowHandle);
+        }
     }
 
     /// <summary>

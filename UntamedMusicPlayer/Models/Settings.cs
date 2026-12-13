@@ -176,6 +176,22 @@ public static class Settings
     } = double.NaN;
 
     /// <summary>
+    /// 上次是用哪种界面：true = 专注模式（岛），false = 主界面。下次启动按这个恢复。
+    /// </summary>
+    public static bool IslandLastMode
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                _localSettingsService.SaveSettingAsync(nameof(IslandLastMode), value);
+            }
+        }
+    }
+
+    /// <summary>
     /// 应用主题
     /// </summary>
     public static ElementTheme Theme
@@ -518,6 +534,9 @@ public static class Settings
             );
             IslandPositionSaved = await _localSettingsService.ReadSettingAsync<bool>(
                 nameof(IslandPositionSaved)
+            );
+            IslandLastMode = await _localSettingsService.ReadSettingAsync<bool>(
+                nameof(IslandLastMode)
             );
             if (IslandPositionSaved)
             {
