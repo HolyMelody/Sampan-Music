@@ -53,7 +53,7 @@
                 <MenuFlyout>
                     <MenuFlyoutItem Click="RestoreMain_Click" Text="回到主界面">
                         <MenuFlyoutItem.Icon>
-                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8A7;"/>
+                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE740;"/>
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator/>
@@ -70,7 +70,8 @@
                 </MenuFlyout>
             </Border.ContextFlyout>
 
-            <Grid Padding="10,6,8,6">
+            <Grid>
+                <Grid Padding="10,6,8,6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="28"/>
@@ -88,22 +89,22 @@
                             Background="Transparent"
                             BorderThickness="0"
                             Click="Playlist_Click"
+                            PointerPressed="Playlist_PointerPressed"
                             CornerRadius="11"
                             ToolTipService.ToolTip="播放列表">
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE700;"/>
                     </Button>
 
                     <Grid Width="82" Height="82"
-                          Margin="0,0,0,0"
+                          Margin="4,0,0,8"
                           HorizontalAlignment="Left"
                           VerticalAlignment="Bottom"
-                          Background="Transparent"
-                          ToolTipService.ToolTip="播放 / 暂停">
+                          Background="Transparent">
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="BreathScale" CenterX="41" CenterY="41"/>
                         </Grid.RenderTransform>
 
-                        <Grid x:Name="VinylVisual" RenderTransformOrigin="0.5,0.5">
+                        <Grid x:Name="VinylVisual">
                             <Grid.RenderTransform>
                                 <RotateTransform x:Name="VinylRotate" Angle="0" CenterX="41" CenterY="41"/>
                             </Grid.RenderTransform>
@@ -225,7 +226,7 @@
                             Click="RestoreMain_Click"
                             CornerRadius="6"
                             ToolTipService.ToolTip="回到主界面">
-                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE8A7;"/>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE740;"/>
                     </Button>
                     <Button Width="22" Height="22"
                             Padding="0"
@@ -234,7 +235,7 @@
                             Click="Tray_Click"
                             CornerRadius="6"
                             ToolTipService.ToolTip="收进托盘">
-                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE921;"/>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE70D;"/>
                     </Button>
                     <Button x:Name="ExitButton"
                             Width="22" Height="22"
@@ -286,6 +287,41 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+            </Grid>
+
+            <!--  播放列表：就地铺满胶囊，点 ≡ 展开，行里选歌  -->
+            <Grid x:Name="QueuePanel"
+                  Visibility="Collapsed"
+                  Background="#FF0A0A0D"
+                  CornerRadius="22"
+                  Padding="12,8,8,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="2,0,2,6">
+                    <TextBlock x:Name="QueueTitle"
+                               Text="播放列表"
+                               FontSize="12"
+                               Foreground="#B6BDCC"
+                               VerticalAlignment="Center"/>
+                    <Button Width="24"
+                            Height="24"
+                            Padding="0"
+                            HorizontalAlignment="Right"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="QueueClose_Click"
+                            CornerRadius="6">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE711;"/>
+                    </Button>
+                </Grid>
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="QueueList" Spacing="1"/>
+                </ScrollViewer>
+            </Grid>
             </Grid>
         </Border>
     </Grid>

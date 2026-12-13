@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.LyricRenderer;
 using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.Playback;
@@ -43,6 +44,11 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private bool _spinStarted;
     private bool _hooked;
     private bool _sized;
+    private DateTime _lastPlaylistToggle;
+    /// <summary>
+    /// 主动收起(回主界面 / 收托盘 / 退出)时置位, 用来区分"被系统关掉"
+    /// </summary>
+    private bool _closingOnPurpose;
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct POINT
@@ -194,13 +200,27 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void UpdateText()
     {
         var song = Data.PlayState.CurrentSong;
-        // 空间就这点, 不摆应用名与歌手前缀: 上面歌名, 下面歌词, 没歌词时退成歌手
-        TitleText.Text = song?.Title ?? "载着我到山河间穿行";
+        // 空间就这点：只有"歌名 - 歌手"一行，下面整行让给歌词
+        var artists = song?.ArtistsStr?.Trim();
+        if (artists == "SongInfo_UnknownArtist".GetLocalized())
+        {
+            artists = null;
+        }
+        var title = song is null
+            ? "还没开始播放"
+            : string.IsNullOrEmpty(artists)
+                ? song.Title
+                : $"{song.Title} - {artists}";
+        TitleText.Text = title;
 
         var lyric = Data.LyricManager?.CurrentLyricContent?.Trim();
+        // lrc 第一行常常就是"歌名 - 歌手"，跟上面那行重了就不显示；没歌词就留空，不拿专辑名凑数
         SubText.Text = !string.IsNullOrWhiteSpace(lyric)
-            ? lyric
-            : song?.ArtistAndAlbumStr ?? "点击黑胶开始播放";
+            && !string.Equals(lyric, title, StringComparison.Ordinal)
+                ? lyric
+                : song is null
+                    ? "点击黑胶开始播放"
+                    : "";
     }
 
     private void ApplySpin()
@@ -308,68 +328,132 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     }
 
     /// <summary>
-    /// 左上角预留：就地列出所有播放列表。
+    /// 左上角 ≡ ：在胶囊里就地铺出当前播放队列，点哪首切哪首。
+    /// 用岛内面板而不是 Flyout —— 样式完全跟着胶囊走，也不会被系统白菜单和弹层激活状态绊住。
+    /// 指针按下就切，不依赖 Click（这个无边框窗口的首次点击常常只用来激活窗口）。
     /// </summary>
-    private async void Playlist_Click(object sender, RoutedEventArgs e)
+    private void Playlist_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!Data.PlaylistLibrary.HasLoaded)
-        {
-            try
-            {
-                await Data.PlaylistLibrary.LoadLibraryAsync();
-            }
-            catch
-            {
-                // 播放列表读不出来时什么都不做, 不要弹错误打断正在放的歌
-                return;
-            }
-        }
-
-        var playlists = Data.PlaylistLibrary.Playlists;
-        var flyout = new MenuFlyout();
-
-        if (playlists.Count == 0)
-        {
-            flyout.Items.Add(new MenuFlyoutItem { Text = "还没有播放列表", IsEnabled = false });
-        }
-        else
-        {
-            foreach (var info in playlists)
-            {
-                var item = new MenuFlyoutItem
-                {
-                    Text = $"{info.Name}　{info.SongList.Count} 首",
-                    Icon = new FontIcon
-                    {
-                        FontFamily = new FontFamily("Segoe MDL2 Assets"),
-                        Glyph = info.IsFavorites ? "\uE735" : "\uE8FD",
-                    },
-                };
-                var captured = info;
-                item.Click += (_, _) => PlayPlaylist(captured);
-                flyout.Items.Add(item);
-            }
-        }
-
-        flyout.ShowAt((FrameworkElement)sender);
+        e.Handled = true;
+        ToggleQueuePanel();
     }
 
-    private void PlayPlaylist(PlaylistInfo info)
+    private void Playlist_Click(object sender, RoutedEventArgs e)
     {
-        var songs = info.GetAllSongs();
-        if (songs.Length == 0)
+        // PointerPressed 已经切过了，这里只是兜底，别让同一次点击把面板又关回去
+        if ((DateTime.UtcNow - _lastPlaylistToggle).TotalMilliseconds < 600)
         {
             return;
         }
-        try
+        ToggleQueuePanel();
+    }
+
+    private void ToggleQueuePanel()
+    {
+        _lastPlaylistToggle = DateTime.UtcNow;
+        if (QueuePanel.Visibility == Visibility.Visible)
         {
-            Data.PlayQueueManager.SetNormalPlayQueue($"Playlist:{info.Name}", songs);
-            Data.MusicPlayer.PlaySongByIndexedInfo(Data.PlayQueueManager.CurrentQueue[0]);
+            QueuePanel.Visibility = Visibility.Collapsed;
+            return;
         }
-        catch
+        BuildQueuePanel();
+        QueuePanel.Visibility = Visibility.Visible;
+    }
+
+    private void QueueClose_Click(object sender, RoutedEventArgs e)
+    {
+        QueuePanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void BuildQueuePanel()
+    {
+        var queue = Data.PlayQueueManager.CurrentQueue;
+        QueueTitle.Text = queue.Count > 0 ? $"播放列表 · {queue.Count} 首" : "播放列表";
+        QueueList.Children.Clear();
+
+        if (queue.Count == 0)
         {
-            // 换队列失败时保持原来的播放不动
+            QueueList.Children.Add(new TextBlock
+            {
+                Text = "队列里还没有歌，先去音乐库点一首",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x7C, 0x84, 0x98)),
+                Margin = new Thickness(6),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            return;
         }
+
+        for (var i = 0; i < queue.Count; i++)
+        {
+            QueueList.Children.Add(BuildQueueRow(i, queue[i], i == Data.PlayState.PlayQueueIndex));
+        }
+    }
+
+    /// <summary>
+    /// 队列里的一行：序号 + 歌名 - 歌手，播放中那首用米色标出来。
+    /// </summary>
+    private Button BuildQueueRow(int index, IndexedPlayQueueSong item, bool current)
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var number = new TextBlock
+        {
+            Text = (index + 1).ToString(CultureInfo.InvariantCulture),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x74, 0x7C, 0x8E)),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var artists = item.Song.ArtistsStr?.Trim();
+        if (artists == "SongInfo_UnknownArtist".GetLocalized())
+        {
+            artists = null;
+        }
+        var title = new TextBlock
+        {
+            Text = string.IsNullOrEmpty(artists)
+                ? item.Song.Title
+                : $"{item.Song.Title} - {artists}",
+            FontSize = 12,
+            Foreground = new SolidColorBrush(
+                current
+                    ? Windows.UI.Color.FromArgb(0xFF, 0xD9, 0xC6, 0xA5)
+                    : Windows.UI.Color.FromArgb(0xFF, 0xE6, 0xE8, 0xEE)),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(number, 0);
+        Grid.SetColumn(title, 1);
+        row.Children.Add(number);
+        row.Children.Add(title);
+
+        var button = new Button
+        {
+            Content = row,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x00, 0x00, 0x00, 0x00)),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(8),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        button.Click += (_, _) =>
+        {
+            QueuePanel.Visibility = Visibility.Collapsed;
+            try
+            {
+                Data.MusicPlayer.PlaySongByIndexedInfo(item);
+            }
+            catch
+            {
+                // 这首打不开就保持原来的播放，不要在岛上弹错误
+            }
+        };
+        return button;
     }
 
     private void Capsule_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -438,6 +522,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     private void RestoreMain()
     {
+        _closingOnPurpose = true;
         PersistFocus();
         if (Data.MainWindow is not null)
         {
@@ -452,6 +537,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     /// </summary>
     private void Tray_Click(object sender, RoutedEventArgs e)
     {
+        _closingOnPurpose = true;
         PersistFocus();
         PersistPosition();
         Data.MainWindow?.AppWindow.Hide();
@@ -460,6 +546,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     private void Exit_Click(object sender, RoutedEventArgs e)
     {
+        _closingOnPurpose = true;
         PersistFocus();
         Data.MainWindow?.RequestExitFromIsland();
     }
@@ -492,5 +579,11 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         VinylSpin.Stop();
         PersistPosition();
         Data.MiniPlayerWindow = null;
+        // 被 Alt+F4 或系统关掉: 把主界面放回来, 否则程序看起来凭空消失
+        if (!_closingOnPurpose && Data.MainWindow is not null)
+        {
+            Data.MainWindow.AppWindow.Show();
+            Data.MainWindow.Activate();
+        }
     }
 }

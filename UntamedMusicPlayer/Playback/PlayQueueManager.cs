@@ -358,6 +358,54 @@ public sealed partial class PlayQueueManager : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// 队列里的本地歌可能还记着旧路径（文件后来被搬走了），文件不在就按文件名到库里找同一首替换，
+    /// 免得每次播放先失败一次再临时自愈。
+    /// </summary>
+    internal void NormalizeQueuePaths()
+    {
+        var library = Data.MusicLibrary;
+        if (library is null || library.Songs.IsEmpty)
+        {
+            return;
+        }
+
+        var byFileName = new Dictionary<string, BriefLocalSongInfo>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        foreach (var song in library.Songs)
+        {
+            var fileName = Path.GetFileName(song.Path);
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                byFileName[fileName] = song;
+            }
+        }
+
+        var changed = false;
+        foreach (var queue in new[] { NormalPlayQueue, ShuffledPlayQueue })
+        {
+            foreach (var item in queue)
+            {
+                if (item.Song is not BriefLocalSongInfo local || File.Exists(local.Path))
+                {
+                    continue;
+                }
+                var fileName = Path.GetFileName(local.Path);
+                if (fileName is not null && byFileName.TryGetValue(fileName, out var match))
+                {
+                    item.Song = match;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            _ = FileManager.SavePlayQueueDataAsync(NormalPlayQueue, ShuffledPlayQueue);
+        }
+    }
+
     public void Reset()
     {
         NormalPlayQueue.Clear();
@@ -378,6 +426,7 @@ public sealed partial class PlayQueueManager : ObservableObject, IDisposable
                 FileManager.LoadPlayQueueDataAsync()
             );
             _state.PlayQueueCount = NormalPlayQueue.Count;
+            NormalizeQueuePaths();
             if (_state.PlayQueueCount == 0)
             {
                 return;

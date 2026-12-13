@@ -206,6 +206,7 @@ public sealed partial class MusicLibrary : ObservableRecipient
             finally
             {
                 _ = Task.Run(AddFolderWatcher);
+                _ = Task.Run(AddFolderWatcher);
                 CoverManager.ForceAllSongCoversRefresh();
                 _librarySemaphore.Release();
             }
