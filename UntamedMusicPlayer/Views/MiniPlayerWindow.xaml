@@ -142,12 +142,14 @@
                             <ScaleTransform x:Name="BreathScale" CenterX="33" CenterY="33"/>
                         </Grid.RenderTransform>
 
-                        <!--  盘后一圈极淡的光晕：黑底上的黑盘，靠背景这点光才浮起来  -->
-                        <Ellipse Width="74" Height="74" Margin="-4" IsHitTestVisible="False">
+                        <!--  盘下的一片亮场：黑盘放在黑底上，靠周围这点光把它的黑「衬」出来  -->
+                        <Ellipse Width="82" Height="82" Margin="-8" IsHitTestVisible="False">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
-                                    <GradientStop Offset="0.72" Color="#00FFFFFF"/>
-                                    <GradientStop Offset="0.86" Color="#14FFFFFF"/>
+                                    <GradientStop Offset="0.58" Color="#00FFFFFF"/>
+                                    <GradientStop Offset="0.72" Color="#0AFFFFFF"/>
+                                    <GradientStop Offset="0.82" Color="#10FFFFFF"/>
+                                    <GradientStop Offset="0.92" Color="#05FFFFFF"/>
                                     <GradientStop Offset="1" Color="#00FFFFFF"/>
                                 </RadialGradientBrush>
                             </Ellipse.Fill>
@@ -162,28 +164,26 @@
                             <Ellipse Width="66" Height="66">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.15,0" EndPoint="0.85,1">
-                                        <GradientStop Offset="0" Color="#FF16171D"/>
-                                        <GradientStop Offset="0.5" Color="#FF101116"/>
-                                        <GradientStop Offset="1" Color="#FF08080C"/>
+                                        <GradientStop Offset="0" Color="#FF1E2028"/>
+                                        <GradientStop Offset="0.5" Color="#FF111219"/>
+                                        <GradientStop Offset="1" Color="#FF060608"/>
                                     </LinearGradientBrush>
                                 </Ellipse.Fill>
                             </Ellipse>
                             <!--  外缘：一圈细银环（压暗一档，只做边界不抢光），再叠一道极淡的外晕让右下缘也有银边  -->
                             <Ellipse Width="66" Height="66" Stroke="#FF6E7686" StrokeThickness="1"/>
                             <Ellipse Width="65" Height="65" Stroke="#1FFFFFFF" StrokeThickness="0.5"/>
-                            <!--  沟槽：六道同心细环铺满整盘，这是唱片唯一可靠的识别特征  -->
-                            <Ellipse Width="60" Height="60" Stroke="#12FFFFFF" StrokeThickness="0.9"/>
-                            <Ellipse Width="54" Height="54" Stroke="#10FFFFFF" StrokeThickness="0.9"/>
-                            <Ellipse Width="48" Height="48" Stroke="#0FFFFFFF" StrokeThickness="0.9"/>
-                            <Ellipse Width="42" Height="42" Stroke="#0DFFFFFF" StrokeThickness="0.9"/>
-                            <Ellipse Width="36" Height="36" Stroke="#0BFFFFFF" StrokeThickness="0.9"/>
-                            <Ellipse Width="30" Height="30" Stroke="#09FFFFFF" StrokeThickness="0.9"/>
+                            <!--  沟槽：三道宽一点的同心环，99 物理像素下比六道细线更「有沟」  -->
+                            <Ellipse Width="60" Height="60" Stroke="#18FFFFFF" StrokeThickness="1.15"/>
+                            <Ellipse Width="50" Height="50" Stroke="#13FFFFFF" StrokeThickness="1.1"/>
+                            <Ellipse Width="40" Height="40" Stroke="#0FFFFFFF" StrokeThickness="1"/>
+                            <Ellipse Width="32" Height="32" Stroke="#0AFFFFFF" StrokeThickness="0.8"/>
                             <!--  下半没入暗处：沟槽在背光侧本来就看不见，压一层垂直渐隐的暗（缩 3px，别把外环也吃掉）  -->
                             <Ellipse Width="60" Height="60" IsHitTestVisible="False">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.5,1" EndPoint="0.5,0.26">
-                                        <GradientStop Offset="0" Color="#4A000000"/>
-                                        <GradientStop Offset="0.55" Color="#1C000000"/>
+                                        <GradientStop Offset="0" Color="#3A000000"/>
+                                        <GradientStop Offset="0.55" Color="#17000000"/>
                                         <GradientStop Offset="1" Color="#00000000"/>
                                     </LinearGradientBrush>
                                 </Ellipse.Fill>
@@ -211,19 +211,20 @@
 
                         <!--  固定光层：光源不动，盘转时高光留在原位——这一层刻意不放进旋转组  -->
                         <Grid Width="66" Height="66" IsHitTestVisible="False">
-                            <!--  顶部月牙：只留一条细亮线，黑胶的高光是线不是环  -->
-                            <Path Data="M 9.6,14.4 A 30.6,30.6 0 0 1 56.4,14.4" Stroke="#4AFFFFFF" StrokeThickness="1.4"/>
-                            <Path Data="M 9.6,14.4 A 30.6,30.6 0 0 1 56.4,14.4" Stroke="#78FFFFFF" StrokeThickness="0.5"/>
-                            <!--  正上方一小段最亮的反光点  -->
-                            <Path Data="M 25.2,4.3 A 31,31 0 0 1 40.8,4.3" Stroke="#8CFFFFFF" StrokeThickness="0.7"/>
+                            <!--  宽月牙：真实黑胶的高光是一道有宽度的弧带，不是一根细线。外淡内浓三层叠出体积  -->
+                            <Path Data="M 6,18.7 A 30.6,30.6 0 0 1 60,18.7" Stroke="#14FFFFFF" StrokeThickness="2.2"/>
+                            <Path Data="M 8,19.1 A 28.6,28.6 0 0 1 56,19.1" Stroke="#2EFFFFFF" StrokeThickness="2.6"/>
+                            <Path Data="M 10,20 A 26.4,26.4 0 0 1 56,20" Stroke="#1AFFFFFF" StrokeThickness="1.6"/>
+                            <!--  正上方一段最亮的窄反光点：光带里最集中的那一点  -->
+                            <Path Data="M 22,5.1 A 30,30 0 0 1 44,5.1" Stroke="#56FFFFFF" StrokeThickness="1.4"/>
                             <!--  斜向镜面反光带：压得很淡，只给盘面一层空气感  -->
                             <Ellipse Width="66" Height="66">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.06,0" EndPoint="0.94,1">
                                         <GradientStop Offset="0" Color="#00FFFFFF"/>
-                                        <GradientStop Offset="0.2" Color="#0AFFFFFF"/>
-                                        <GradientStop Offset="0.37" Color="#1CFFFFFF"/>
-                                        <GradientStop Offset="0.56" Color="#07FFFFFF"/>
+                                        <GradientStop Offset="0.2" Color="#08FFFFFF"/>
+                                        <GradientStop Offset="0.37" Color="#12FFFFFF"/>
+                                        <GradientStop Offset="0.56" Color="#06FFFFFF"/>
                                         <GradientStop Offset="1" Color="#00FFFFFF"/>
                                     </LinearGradientBrush>
                                 </Ellipse.Fill>
