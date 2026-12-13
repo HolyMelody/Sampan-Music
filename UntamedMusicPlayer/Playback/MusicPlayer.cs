@@ -247,7 +247,11 @@ public sealed partial class MusicPlayer : IDisposable
                 return;
             }
             // 文件被移动或改名后, 队列/最近列表里仍是旧路径: 先按文件名, 再按 标题+歌手, 在库里找回同曲
-            if (!songToPlay.Song.IsPlayAvailable)
+            // 在线歌曲不适用：它的直链过期就该走重连，不能被替换成本地同名的另一首
+            if (
+                !songToPlay.Song.IsPlayAvailable
+                && songToPlay.Song is not IBriefOnlineSongInfo
+            )
             {
                 var oldPath = songToPlay.Song.Path;
                 var sameFile =
@@ -333,7 +337,8 @@ public sealed partial class MusicPlayer : IDisposable
     {
         var current = State.CurrentSong;
         var path = current?.Path;
-        if (current is null || (File.Exists(path) && current.IsPlayAvailable))
+        // 在线歌曲不走这套：它的"路径"是有效期很短的直链，不存在只说明过期，不是被改名
+        if (current is null || current.IsOnline || (File.Exists(path) && current.IsPlayAvailable))
         {
             return;
         }
@@ -383,6 +388,15 @@ public sealed partial class MusicPlayer : IDisposable
     {
         var (nextIndex, isLast) = _queueManager.GetNextSongIndex();
         PlaySongByIndex(nextIndex, isLast);
+    }
+
+    /// <summary>
+    /// 用户手点"下一曲"：即便已经是队列末尾也接着唱，不要停在暂停态
+    /// </summary>
+    public void PlayNextSongKeeping()
+    {
+        var (nextIndex, _) = _queueManager.GetNextSongIndex();
+        PlaySongByIndex(nextIndex, false);
     }
 
     /// <summary>

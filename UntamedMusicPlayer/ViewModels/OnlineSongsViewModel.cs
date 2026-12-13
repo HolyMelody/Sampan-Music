@@ -8,18 +8,32 @@ namespace UntamedMusicPlayer.ViewModels;
 
 public sealed class OnlineSongsViewModel
 {
+    // 列表项是单击即播；用户习惯双击，第二下会再播一次同一首，表现为"闪一下"
+    private object? _lastClicked;
+    private DateTime _lastClickTime;
+
     public OnlineSongsViewModel() { }
 
     public void OnlineSongsSongListView_ItemClick(object _, ItemClickEventArgs e)
     {
+        if (e.ClickedItem is not IBriefOnlineSongInfo info)
+        {
+            return;
+        }
+        if (
+            ReferenceEquals(info, _lastClicked)
+            && (DateTime.UtcNow - _lastClickTime).TotalMilliseconds < 500
+        )
+        {
+            return;
+        }
+        _lastClicked = info;
+        _lastClickTime = DateTime.UtcNow;
         Data.PlayQueueManager.SetNormalPlayQueue(
             $"OnlineSongs:{Data.OnlineMusicLibrary.SearchKeyWords}",
             Data.OnlineMusicLibrary.OnlineSongInfoList
         );
-        if (e.ClickedItem is IBriefOnlineSongInfo info)
-        {
-            Data.MusicPlayer.PlaySongByInfo(info);
-        }
+        Data.MusicPlayer.PlaySongByInfo(info);
     }
 
     public void OnlineSongsPlayButton_Click(IBriefOnlineSongInfo info)

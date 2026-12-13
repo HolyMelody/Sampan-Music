@@ -324,7 +324,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     private void Next_Click(object sender, RoutedEventArgs e)
     {
-        Data.MusicPlayer.PlayNextSong();
+        Data.MusicPlayer.PlayNextSongKeeping();
     }
 
     /// <summary>
@@ -440,6 +440,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Style = (Style)RootGrid.Resources["FlatIconButton"],
         };
         button.Click += (_, _) =>
         {

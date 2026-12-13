@@ -22,6 +22,47 @@
                                  Storyboard.TargetProperty="ScaleY"
                                  From="1" To="1.03" Duration="0:0:0.18" AutoReverse="True"/>
             </Storyboard>
+            <!--  岛上所有图标键共用：无底色，只在指针经过时透一点白，不要系统那套灰方块  -->
+            <Style x:Key="FlatIconButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border x:Name="HoverPlate"
+                                        Background="Transparent"
+                                        CornerRadius="6"/>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HoverPlate"
+                                                                               Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="#16FFFFFF"/>
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HoverPlate"
+                                                                               Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="#2AFFFFFF"/>
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled"/>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </Grid.Resources>
 
         <!--  深黑磨砂胶囊：外留 1px 透明边，圆角才有抗锯齿的余地  -->
@@ -77,24 +118,11 @@
                     <RowDefinition Height="28"/>
                 </Grid.RowDefinitions>
 
-                <!--  左：左上角播放列表、其下黑胶（点黑胶即播放 / 暂停）  -->
+                <!--  左：黑胶（点黑胶即播放 / 暂停）  -->
                 <Grid Grid.RowSpan="2"
                       Width="96"
                       HorizontalAlignment="Left"
                       VerticalAlignment="Stretch">
-                    <Button Width="22" Height="22"
-                            Padding="0"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Top"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="Playlist_Click"
-                            PointerPressed="Playlist_PointerPressed"
-                            CornerRadius="11"
-                            ToolTipService.ToolTip="播放列表">
-                        <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE700;"/>
-                    </Button>
-
                     <Grid Width="82" Height="82"
                           Margin="4,0,0,8"
                           HorizontalAlignment="Left"
@@ -223,6 +251,7 @@
                             Padding="0"
                             Background="Transparent"
                             BorderThickness="0"
+                            Style="{StaticResource FlatIconButton}"
                             Click="RestoreMain_Click"
                             CornerRadius="6"
                             ToolTipService.ToolTip="回到主界面">
@@ -232,6 +261,7 @@
                             Padding="0"
                             Background="Transparent"
                             BorderThickness="0"
+                            Style="{StaticResource FlatIconButton}"
                             Click="Tray_Click"
                             CornerRadius="6"
                             ToolTipService.ToolTip="收进托盘">
@@ -242,6 +272,7 @@
                             Padding="0"
                             Background="Transparent"
                             BorderThickness="0"
+                            Style="{StaticResource FlatIconButton}"
                             Click="Exit_Click"
                             CornerRadius="6"
                             ToolTipService.ToolTip="退出">
@@ -271,7 +302,8 @@
                                 Padding="0"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                Click="Previous_Click"
+                                Style="{StaticResource FlatIconButton}"
+                            Click="Previous_Click"
                                 CornerRadius="6"
                                 ToolTipService.ToolTip="上一曲">
                             <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AAB2C4" Glyph="&#xE892;"/>
@@ -280,6 +312,7 @@
                                 Padding="0"
                                 Background="Transparent"
                                 BorderThickness="0"
+                                Style="{StaticResource FlatIconButton}"
                                 Click="Next_Click"
                                 CornerRadius="6"
                                 ToolTipService.ToolTip="下一曲">
@@ -289,12 +322,13 @@
                 </Grid>
             </Grid>
 
-            <!--  播放列表：就地铺满胶囊，点 ≡ 展开，行里选歌  -->
+            <!--  播放列表：铺满胶囊，点 ≡ 可再收起，行里选歌  -->
             <Grid x:Name="QueuePanel"
+                  Margin="1"
                   Visibility="Collapsed"
                   Background="#FF0A0A0D"
                   CornerRadius="22"
-                  Padding="12,8,8,8">
+                  Padding="44,8,8,8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -311,6 +345,7 @@
                             HorizontalAlignment="Right"
                             Background="Transparent"
                             BorderThickness="0"
+                            Style="{StaticResource FlatIconButton}"
                             Click="QueueClose_Click"
                             CornerRadius="6">
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE711;"/>
@@ -322,6 +357,19 @@
                     <StackPanel x:Name="QueueList" Spacing="1"/>
                 </ScrollViewer>
             </Grid>
+
+            <!--  ≡ 放在最上层：列表铺满胶囊时它仍然露在最前，点一下就能收起  -->
+            <Button Width="22"
+                    Height="22"
+                    Margin="10,6,0,0"
+                    Padding="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Style="{StaticResource FlatIconButton}"
+                    Click="Playlist_Click"
+                    PointerPressed="Playlist_PointerPressed">
+                <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE700;"/>
+            </Button>
             </Grid>
         </Border>
     </Grid>
