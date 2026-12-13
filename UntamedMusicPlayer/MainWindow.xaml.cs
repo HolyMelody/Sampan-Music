@@ -793,16 +793,30 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     /// <summary>
     /// 从专注模式回到主界面。
     /// </summary>
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfo(
+        uint action,
+        uint param,
+        ref IntPtr value,
+        uint winIni
+    );
+
     internal void ExitFocusMode()
     {
         Settings.IslandLastMode = false;
         AppWindow.Show();
-        Activate();
-        // Activate 只是请求，前台空闲时会被系统拒；直接顶一下，回主界面后点歌才一下就行
         if (_windowHandle != 0)
         {
+            // 临时放开前台锁再顶一次：从岛上退回来的时候前台是空的，
+            // 不这么顶，用户回主界面点第一下播放条也会被系统拿去激活窗口
+            var previous = IntPtr.Zero;
+            _ = SystemParametersInfo(0x2000, 0, ref previous, 0);
+            var zero = IntPtr.Zero;
+            _ = SystemParametersInfo(0x2001, 0, ref zero, 0x02);
             ExternFunction.SetForegroundWindow((nint)_windowHandle);
+            _ = SystemParametersInfo(0x2001, 0, ref previous, 0x02);
         }
+        Activate();
     }
 
     /// <summary>

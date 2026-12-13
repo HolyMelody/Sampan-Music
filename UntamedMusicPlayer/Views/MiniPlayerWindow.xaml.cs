@@ -66,9 +66,25 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern void SwitchToThisWindow(IntPtr hwnd, bool altTab);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SystemParametersInfo(
+        uint action,
+        uint param,
+        ref IntPtr value,
+        uint winIni
+    );
+
+    private const uint SpiGetForegroundLockTimeout = 0x2000;
+    private const uint SpiSetForegroundLockTimeout = 0x2001;
+    private const uint SpifSendChange = 0x02;
+
     /// <summary>
-    /// 把岛顶到真前台。主界面一收起，前台就落到别的程序上，
-    /// 那时候第一次点黑胶会被系统拿去"激活窗口"用掉，表现就是"点了没反应"。
+    /// 把岛顶到真前台。主界面一收起，前台就空出来，那一下点击会被系统拿去"激活窗口"用掉，
+    /// 表现就是点黑胶没反应。Win32 平时不让后台程序抢前台，这里临时把前台锁超时放开一下，
+    /// 顶完立刻恢复原值。
     /// </summary>
     public void ShowAndFocus()
     {
@@ -79,9 +95,16 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             Activate();
             return;
         }
-        // 先把前台接到手上（此刻前台还是主界面，同一个进程，系统才认这次切换），
-        // 再接键盘焦点。反过来的话 Activate 先落地、前台被系统收回，之后谁都抢不回来。
-        SetForegroundWindow(hwnd);
+        var previous = IntPtr.Zero;
+        _ = SystemParametersInfo(SpiGetForegroundLockTimeout, 0, ref previous, 0);
+        var zero = IntPtr.Zero;
+        _ = SystemParametersInfo(SpiSetForegroundLockTimeout, 0, ref zero, SpifSendChange);
+        if (!SetForegroundWindow(hwnd))
+        {
+            // 前台锁放开后还顶不上，就用系统那个"切到本窗口"的老接口强行切
+            SwitchToThisWindow(hwnd, true);
+        }
+        _ = SystemParametersInfo(SpiSetForegroundLockTimeout, 0, ref previous, SpifSendChange);
         Activate();
     }
 
