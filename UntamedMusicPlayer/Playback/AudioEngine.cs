@@ -37,6 +37,7 @@ public sealed partial class AudioEngine : IDisposable
     private readonly CancellationTokenSource _cancellationTokenSource;
     private volatile bool _isDisposed = false;
     private bool _hasLoadedSong = false;
+    private double _lastAppliedSpeed = 1.0;
 
     public event Action? PlaybackEnded;
     public event Action? PlaybackFailed;
@@ -295,6 +296,7 @@ public sealed partial class AudioEngine : IDisposable
             }
 
             _hasLoadedSong = true;
+            _lastAppliedSpeed = _state.Speed;
             Post(() =>
                 _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds)
             );
@@ -372,8 +374,57 @@ public sealed partial class AudioEngine : IDisposable
     {
         if (_hasLoadedSong)
         {
+            var previousSpeed = _lastAppliedSpeed;
+            var crossesBypassBoundary = (Math.Abs(previousSpeed - 1.0) <= 0.001) != (Math.Abs(speed - 1.0) <= 0.001);
+            if (crossesBypassBoundary)
+            {
+                var position = Math.Max(0, NativeMethods.GetPositionSeconds());
+                var wasPlaying = _state.PlayState == MediaPlaybackState.Playing;
+                NativeMethods.Stop();
+                _hasLoadedSong = false;
+                if (!LoadCurrentSongOnPlaybackThread())
+                {
+                    _state.PlayState = MediaPlaybackState.Paused;
+                    return;
+                }
+                if (wasPlaying && !NativeMethods.Play(_state.IsExclusiveMode))
+                {
+                    _state.PlayState = MediaPlaybackState.Paused;
+                }
+                NativeMethods.SetPositionSeconds(position);
+                _lastAppliedSpeed = speed;
+                return;
+            }
             NativeMethods.SetSpeed(speed);
+            _lastAppliedSpeed = speed;
         }
+    }
+
+    private bool LoadCurrentSongOnPlaybackThread()
+    {
+        var song = _state.CurrentSong;
+        if (song is null)
+        {
+            return false;
+        }
+
+        var success = NativeMethods.LoadSong(
+            song.Path,
+            song.IsOnline,
+            _state.IsExclusiveMode,
+            _state.IsMute ? 0.0 : _state.Volume / 100.0,
+            _state.Speed,
+            out var totalSeconds
+        );
+        if (!success)
+        {
+            _logger.ZLogInformation($"倍速切换后重建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 文件: {song.Path}");
+            return false;
+        }
+
+        _hasLoadedSong = true;
+        Post(() => _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds));
+        return true;
     }
 
     /// <summary>

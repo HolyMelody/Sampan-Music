@@ -23,7 +23,8 @@ namespace
 	struct EngineState final
 	{
 		HSTREAM mainHandle{};  // Source decode stream
-		HSTREAM fxHandle{};	   // BASS_FX tempo stream (always decode in exclusive mode)
+		HSTREAM fxHandle{};	   // Optional BASS_FX tempo stream
+		HSTREAM activeHandle{}; // Tempo stream when active, otherwise source stream
 		HSTREAM mixerHandle{}; // BASSmix mixer stream (exclusive mode only, decode mode)
 		bool bassInitialized{};
 		bool wasapiInitialized{};
@@ -165,7 +166,7 @@ namespace
 			return;
 		}
 
-		const QWORD startPosition = BASS_ChannelGetPosition(g_engine.fxHandle, BASS_POS_BYTE);
+		const QWORD startPosition = BASS_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
 		std::thread([startPosition]
 					{
 						for (int i = 0; i < _stallGiveUpSeconds * 2; ++i)
@@ -175,7 +176,7 @@ namespace
 							{
 								return;
 							}
-							const QWORD position = BASS_ChannelGetPosition(g_engine.fxHandle, BASS_POS_BYTE);
+							const QWORD position = BASS_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
 							if (position != startPosition)
 							{
 								g_stallWatch = false;
@@ -351,6 +352,7 @@ namespace
 			BASS_StreamFree(g_engine.fxHandle);
 			g_engine.fxHandle = 0;
 		}
+		g_engine.activeHandle = 0;
 
 		if (g_engine.mainHandle != 0) [[likely]]
 		{
@@ -407,14 +409,14 @@ namespace
 	}
 
 	/// <summary>
-	/// 把当前增益挂到输出流上。独占模式挂 mixer，共享模式挂 tempo 流。
+	/// 把当前增益挂到最终输出流上。
 	/// 换歌会重建流，效果器随旧流一起被释放，所以这里先判断 owner 是否还是同一根流。
 	/// </summary>
 	void ApplyEqualizerUnsafe()
 	{
 		const HSTREAM target = (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
 			? g_engine.mixerHandle
-			: g_engine.fxHandle;
+			: g_engine.activeHandle;
 
 		if (target != g_engine.eqOwner)
 		{
@@ -461,14 +463,14 @@ namespace
 
 	[[nodiscard]] bool InitWasapiExclusive()
 	{
-		if (g_engine.fxHandle == 0) [[unlikely]]
+		if (g_engine.activeHandle == 0) [[unlikely]]
 		{
 			return false;
 		}
 
 		// Get source format info from the tempo stream
 		BASS_CHANNELINFO channelInfo{};
-		if (!BASS_ChannelGetInfo(g_engine.fxHandle, &channelInfo)) [[unlikely]]
+		if (!BASS_ChannelGetInfo(g_engine.activeHandle, &channelInfo)) [[unlikely]]
 		{
 			return false;
 		}
@@ -489,7 +491,7 @@ namespace
 		// Add the tempo stream as a source into the mixer.
 		// BASSmix will automatically resample from the source rate to the mixer rate, which eliminates the pitch/speed problems.
 		constexpr DWORD addFlags = BASS_MIXER_CHAN_NORAMPIN | BASS_MIXER_CHAN_BUFFER;
-		if (!BASS_Mixer_StreamAddChannel(g_engine.mixerHandle, g_engine.fxHandle, addFlags)) [[unlikely]]
+		if (!BASS_Mixer_StreamAddChannel(g_engine.mixerHandle, g_engine.activeHandle, addFlags)) [[unlikely]]
 		{
 			BASS_StreamFree(g_engine.mixerHandle);
 			g_engine.mixerHandle = 0;
@@ -497,8 +499,8 @@ namespace
 		}
 
 		// Set syncs on the source channel through the mixer
-		BASS_Mixer_ChannelSetSync(g_engine.fxHandle, BASS_SYNC_END | BASS_SYNC_MIXTIME, 0, OnPlaybackEndedSync, nullptr);
-		BASS_Mixer_ChannelSetSync(g_engine.fxHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
+		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_END | BASS_SYNC_MIXTIME, 0, OnPlaybackEndedSync, nullptr);
+		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
 
 		// Initialize WASAPI in exclusive mode — NO BASS_WASAPI_AUTOFORMAT.
 		// We've already negotiated a supported format, and BASSmix handles all the resampling, so WASAPI doesn't need to convert anything.
@@ -587,18 +589,20 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 
 	// In exclusive mode, the tempo stream must be in decode mode so it can be fed into the BASSmix mixer.
 	// In shared mode, use BASS_FX_FREESOURCE for normal playback.
-	const DWORD tempoFlags = isExclusiveMode ? BASS_STREAM_DECODE : BASS_FX_FREESOURCE;
-	g_engine.fxHandle = BASS_FX_TempoCreate(g_engine.mainHandle, tempoFlags);
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	const bool useTempo = std::abs(speed - 1.0) > 0.001;
+	if (useTempo)
 	{
-		BASS_StreamFree(g_engine.mainHandle);
-		g_engine.mainHandle = 0;
-		return FALSE;
+		const DWORD tempoFlags = isExclusiveMode ? BASS_STREAM_DECODE : BASS_FX_FREESOURCE;
+		g_engine.fxHandle = BASS_FX_TempoCreate(g_engine.mainHandle, tempoFlags);
+		if (g_engine.fxHandle == 0) [[unlikely]]
+		{
+			BASS_StreamFree(g_engine.mainHandle);
+			g_engine.mainHandle = 0;
+			return FALSE;
+		}
+		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, static_cast<float>((speed - 1.0) * 100.0));
 	}
-
-	// Set tempo (speed change as percentage)
-	const float tempoPercent = static_cast<float>((speed - 1.0) * 100.0);
-	BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, tempoPercent);
+	g_engine.activeHandle = useTempo ? g_engine.fxHandle : g_engine.mainHandle;
 
 	// Save the requested volume; it will be applied when the pipeline is fully constructed (in BaePlay for exclusive, or here for shared).
 	g_engine.currentVolume = static_cast<float>(volume);
@@ -606,17 +610,17 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 	if (!isExclusiveMode)
 	{
 		// For shared mode, set up syncs on the fxHandle directly
-		BASS_ChannelSetSync(g_engine.fxHandle, BASS_SYNC_END, 0, OnPlaybackEndedSync, nullptr);
-		BASS_ChannelSetSync(g_engine.fxHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
+		BASS_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_END, 0, OnPlaybackEndedSync, nullptr);
+		BASS_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
 
 		// Apply volume directly for shared mode
-		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_VOL, g_engine.currentVolume);
+		BASS_ChannelSetAttribute(g_engine.activeHandle, BASS_ATTRIB_VOL, g_engine.currentVolume);
 	}
 
 	if (totalSeconds != nullptr) [[likely]]
 	{
-		const QWORD lengthBytes = BASS_ChannelGetLength(g_engine.fxHandle, BASS_POS_BYTE);
-		*totalSeconds = BASS_ChannelBytes2Seconds(g_engine.fxHandle, lengthBytes);
+		const QWORD lengthBytes = BASS_ChannelGetLength(g_engine.activeHandle, BASS_POS_BYTE);
+		*totalSeconds = BASS_ChannelBytes2Seconds(g_engine.activeHandle, lengthBytes);
 	}
 
 	// 新流建好后把均衡器接回去（开关和增益都存在引擎里，换歌不需要外面再通知）
@@ -635,7 +639,7 @@ BOOL WINAPI BaePlay(BOOL isExclusiveMode)
 {
 	const std::lock_guard lock{g_engineMutex};
 
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	if (g_engine.activeHandle == 0) [[unlikely]]
 	{
 		return FALSE;
 	}
@@ -664,19 +668,19 @@ BOOL WINAPI BaePlay(BOOL isExclusiveMode)
 	}
 
 	// Shared mode playback
-	if (BASS_ChannelIsActive(g_engine.fxHandle) == BASS_ACTIVE_PLAYING) [[unlikely]]
+	if (BASS_ChannelIsActive(g_engine.activeHandle) == BASS_ACTIVE_PLAYING) [[unlikely]]
 	{
 		return TRUE;
 	}
 
-	if (BASS_ChannelPlay(g_engine.fxHandle, FALSE)) [[likely]]
+	if (BASS_ChannelPlay(g_engine.activeHandle, FALSE)) [[likely]]
 	{
 		return TRUE;
 	}
 
 	if (BASS_ErrorGetCode() == BASS_ERROR_START && BASS_Start())
 	{
-		return BASS_ChannelPlay(g_engine.fxHandle, FALSE) ? TRUE : FALSE;
+		return BASS_ChannelPlay(g_engine.activeHandle, FALSE) ? TRUE : FALSE;
 	}
 
 	return FALSE;
@@ -686,7 +690,7 @@ void WINAPI BaePause(BOOL isExclusiveMode)
 {
 	const std::lock_guard lock{g_engineMutex};
 
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	if (g_engine.activeHandle == 0) [[unlikely]]
 	{
 		return;
 	}
@@ -701,20 +705,28 @@ void WINAPI BaePause(BOOL isExclusiveMode)
 		return;
 	}
 
-	BASS_ChannelPause(g_engine.fxHandle);
+	BASS_ChannelPause(g_engine.activeHandle);
 }
 
 void WINAPI BaeSetSpeed(double speed)
 {
 	const std::lock_guard lock{g_engineMutex};
 
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	if (g_engine.activeHandle == 0) [[unlikely]]
 	{
 		return;
 	}
 
 	const float tempoPercent = static_cast<float>((speed - 1.0) * 100.0);
-	BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, tempoPercent);
+	if (g_engine.fxHandle != 0)
+	{
+		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, tempoPercent);
+	}
+	else if (std::abs(speed - 1.0) > 0.001)
+	{
+		// A bypassed stream can only become a tempo stream while stopped; caller reloads on topology changes.
+		return;
+	}
 }
 
 void WINAPI BaeSetVolume(double volume)
@@ -727,7 +739,7 @@ double WINAPI BaeGetPositionSeconds()
 {
 	const std::lock_guard lock{g_engineMutex};
 
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	if (g_engine.activeHandle == 0) [[unlikely]]
 	{
 		return -1.0;
 	}
@@ -735,34 +747,34 @@ double WINAPI BaeGetPositionSeconds()
 	if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
 	{
 		// When using a mixer, get the position of the source channel through the mixer for accurate timing
-		const QWORD positionBytes = BASS_Mixer_ChannelGetPosition(g_engine.fxHandle, BASS_POS_BYTE);
-		return BASS_ChannelBytes2Seconds(g_engine.fxHandle, positionBytes);
+		const QWORD positionBytes = BASS_Mixer_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
+		return BASS_ChannelBytes2Seconds(g_engine.activeHandle, positionBytes);
 	}
 
-	const QWORD positionBytes = BASS_ChannelGetPosition(g_engine.fxHandle, BASS_POS_BYTE);
-	return BASS_ChannelBytes2Seconds(g_engine.fxHandle, positionBytes);
+	const QWORD positionBytes = BASS_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
+	return BASS_ChannelBytes2Seconds(g_engine.activeHandle, positionBytes);
 }
 
 BOOL WINAPI BaeSetPositionSeconds(double targetSeconds)
 {
 	const std::lock_guard lock{g_engineMutex};
 
-	if (g_engine.fxHandle == 0) [[unlikely]]
+	if (g_engine.activeHandle == 0) [[unlikely]]
 	{
 		return FALSE;
 	}
 
-	const QWORD targetBytes = BASS_ChannelSeconds2Bytes(g_engine.fxHandle, targetSeconds);
+	const QWORD targetBytes = BASS_ChannelSeconds2Bytes(g_engine.activeHandle, targetSeconds);
 
 	BOOL result{};
 	if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
 	{
 		// Seek through the mixer for proper buffer management
-		result = BASS_Mixer_ChannelSetPosition(g_engine.fxHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
+		result = BASS_Mixer_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
 	}
 	else
 	{
-		result = BASS_ChannelSetPosition(g_engine.fxHandle, targetBytes, BASS_POS_BYTE);
+		result = BASS_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE);
 	}
 
 	if (!result && BASS_ErrorGetCode() == BASS_ERROR_POSITION) [[unlikely]]
@@ -773,11 +785,11 @@ BOOL WINAPI BaeSetPositionSeconds(double targetSeconds)
 
 			if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
 			{
-				result = BASS_Mixer_ChannelSetPosition(g_engine.fxHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
+				result = BASS_Mixer_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
 			}
 			else
 			{
-				result = BASS_ChannelSetPosition(g_engine.fxHandle, targetBytes, BASS_POS_BYTE);
+				result = BASS_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE);
 			}
 		}
 	}
