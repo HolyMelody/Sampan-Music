@@ -254,7 +254,7 @@
                             Style="{StaticResource FlatIconButton}"
                             Click="RestoreMain_Click"
                             CornerRadius="6"
-                            ToolTipService.ToolTip="回到主界面">
+                            >
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE740;"/>
                     </Button>
                     <Button Width="22" Height="22"
@@ -264,7 +264,7 @@
                             Style="{StaticResource FlatIconButton}"
                             Click="Tray_Click"
                             CornerRadius="6"
-                            ToolTipService.ToolTip="收进托盘">
+                            >
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE70D;"/>
                     </Button>
                     <Button x:Name="ExitButton"
@@ -275,7 +275,7 @@
                             Style="{StaticResource FlatIconButton}"
                             Click="Exit_Click"
                             CornerRadius="6"
-                            ToolTipService.ToolTip="退出">
+                            >
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE711;"/>
                     </Button>
                 </StackPanel>
@@ -305,7 +305,7 @@
                                 Style="{StaticResource FlatIconButton}"
                             Click="Previous_Click"
                                 CornerRadius="6"
-                                ToolTipService.ToolTip="上一曲">
+                                >
                             <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AAB2C4" Glyph="&#xE892;"/>
                         </Button>
                         <Button Width="22" Height="22"
@@ -315,7 +315,7 @@
                                 Style="{StaticResource FlatIconButton}"
                                 Click="Next_Click"
                                 CornerRadius="6"
-                                ToolTipService.ToolTip="下一曲">
+                                >
                             <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AAB2C4" Glyph="&#xE893;"/>
                         </Button>
                     </StackPanel>

@@ -214,13 +214,45 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         TitleText.Text = title;
 
         var lyric = Data.LyricManager?.CurrentLyricContent?.Trim();
-        // lrc 第一行常常就是"歌名 - 歌手"，跟上面那行重了就不显示；没歌词就留空，不拿专辑名凑数
+        // lrc 第一行常常就是"歌名 - 歌手"，跟上面那行重了就不显示；
+        // "词：Ediq""曲：""编曲：""和声："这类制作信息也不是歌词，一并跳过
+        if (!string.IsNullOrWhiteSpace(lyric)
+            && (string.Equals(lyric, title, StringComparison.Ordinal) || IsLyricMeta(lyric)))
+        {
+            lyric = null;
+        }
         SubText.Text = !string.IsNullOrWhiteSpace(lyric)
-            && !string.Equals(lyric, title, StringComparison.Ordinal)
-                ? lyric
-                : song is null
-                    ? "点击黑胶开始播放"
-                    : "";
+            ? lyric
+            : song is null
+                ? "点击黑胶开始播放"
+                : "";
+    }
+
+    /// <summary>
+    /// 冒号前出现这些词，基本就是制作信息 / 宣传信息，不是歌词。
+    /// </summary>
+    private static readonly string[] LyricMetaKeywords =
+    [
+        "作词", "作曲", "编曲", "词", "曲", "原唱", "翻唱", "和声", "伴唱", "配唱", "演唱",
+        "制作", "监制", "出品", "发行", "策划", "统筹", "录音", "混音", "母带", "后期", "编辑",
+        "吉他", "贝斯", "鼓", "键盘", "钢琴", "弦乐", "小提琴", "大提琴", "二胡", "古筝", "琵琶", "笛", "箫", "口琴",
+        "封面", "插画", "文案", "校对", "翻译", "鸣谢", "感谢", "版权", "声明",
+        "微博", "b站", "抖音", "快手", "小红书", "公众号", "网易云", "QQ音乐", "酷狗", "视频号", "音乐人", "巡演",
+    ];
+
+    /// <summary>
+    /// 判断是不是"词：xxx""作编曲原唱：xxx"这种信息行（不是歌词）。
+    /// </summary>
+    private static bool IsLyricMeta(string line)
+    {
+        var colon = line.IndexOfAny(['：', ':']);
+        if (colon < 1 || colon > 10)
+        {
+            return false;
+        }
+        var head = line[..colon].Trim().TrimStart('[').Trim();
+        return head.Length <= 10
+            && Array.Exists(LyricMetaKeywords, k => head.Contains(k, StringComparison.OrdinalIgnoreCase));
     }
 
     private void ApplySpin()
