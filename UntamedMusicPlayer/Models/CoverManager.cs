@@ -170,7 +170,8 @@ public static class CoverManager
         var name = playlist.Name;
         var coverPaths = playlist.CoverPaths;
 
-        if (coverPaths.Count == 0)
+        // 反序列化出来的播放列表可能没有封面列表, 别在这里空引用把整个列表页带崩
+        if (coverPaths is null || coverPaths.Count == 0)
         {
             return null;
         }

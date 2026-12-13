@@ -697,7 +697,27 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     private void ExitFromTray()
     {
         _isExitRequested = true;
-        Close();
+        _ = QuitAsync();
+    }
+
+    /// <summary>
+    /// 退出：先把状态存盘（最多等 2.5 秒），然后直接结束进程。
+    /// 不再依赖窗口关闭事件链 —— 网络流正在拉的时候那条链会卡在等待里，进程留在后台没有窗口。
+    /// </summary>
+    private async Task QuitAsync()
+    {
+        try
+        {
+            await Task.WhenAny(
+                Task.WhenAll(Data.MusicPlayer.SaveStateAsync(), Data.PlaylistLibrary.SaveLibraryAsync()),
+                Task.Delay(2500)
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogInformation($"退出前保存数据失败: {ex.Message}");
+        }
+        Environment.Exit(0);
     }
 
     /// <summary>
@@ -750,7 +770,8 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         {
             args.Cancel = true;
             sender.Hide(); // 立即隐藏窗口，提升视觉响应
-            await Data.MusicPlayer.Pause(); // 立即停止音乐播放
+            // 网络流正在拉的时候 Pause 可能一直等不来, 退出不能因此卡死
+            await Task.WhenAny(Data.MusicPlayer.Pause(), Task.Delay(1500));
             Data.MiniPlayerWindow?.Close(); // 立即关闭灵动岛
             if (Data.ImageViewerWindows is not null) // 立即关闭图片查看器
             {
@@ -761,10 +782,10 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
             }
 
             Settings.NotFirstUsed = true;
-            // 并行执行保存以缩短退出后的存活时间
-            await Task.WhenAll(
-                Data.MusicPlayer.SaveStateAsync(),
-                Data.PlaylistLibrary.SaveLibraryAsync()
+            // 并行执行保存以缩短退出后的存活时间；同样留个上限，超时也照常退出
+            await Task.WhenAny(
+                Task.WhenAll(Data.MusicPlayer.SaveStateAsync(), Data.PlaylistLibrary.SaveLibraryAsync()),
+                Task.Delay(3000)
             );
         }
         catch (Exception ex)
