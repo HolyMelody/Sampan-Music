@@ -19,13 +19,13 @@ using WinUIEx;
 namespace UntamedMusicPlayer.Views;
 
 /// <summary>
-/// 专注模式界面：纯黑胶囊。左侧黑胶即播放 / 暂停，右上角退出 / 收托盘 / 回主界面，
-/// 中部音量，底部今日专注时长与上一曲下一曲。桌面歌词已并入这里，不再单独开窗。
+/// 专注模式界面：纯黑胶囊。左侧黑胶即播放 / 暂停，中部两行歌词，歌名降到底部元信息行，
+/// 音量、上下曲、右上三键与今日专注都在指针进入时才淡入。桌面歌词已并入这里，不再单独开窗。
 /// </summary>
 public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 {
     private const int CapsuleWidthDip = 372;
-    private const int CapsuleHeightDip = 124;
+    private const int CapsuleHeightDip = 110;
 
     /// <summary>
     /// 专注时长每累计这么多秒落一次盘，避免每秒写设置
@@ -33,6 +33,14 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private const int FocusPersistInterval = 30;
 
     private readonly DispatcherTimer _focusTimer;
+    /// <summary>
+    /// 悬停探测走线程池，不进 UI 线程：把"没变化"的那几百毫秒唤醒全留在后台
+    /// </summary>
+    private readonly System.Threading.Timer _hoverTimer;
+    private volatile bool _hoverActive;
+    private IntPtr _hoverHwnd;
+    private int _hoverCursorX = int.MinValue;
+    private int _hoverCursorY = int.MinValue;
     private string _todayKey;
     private int _focusSeconds;
     private bool _volumeDragging;
@@ -59,6 +67,18 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
@@ -139,6 +159,10 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         _focusTimer.Tick += FocusTimer_Tick;
         _focusTimer.Start();
 
+        // 悬停淡入不挂 PointerEntered：岛长期不激活，那套指针事件在未激活窗口上并不可靠，
+        // 漏一次就等于音量、上下曲、三键永远不出现。改成后台轮询光标，状态翻转时才碰 UI。
+        _hoverTimer = new System.Threading.Timer(HoverTick, null, 150, 120);
+
         HookState();
         UpdateText();
         ApplySpin();
@@ -165,6 +189,8 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         _sized = true;
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        // 悬停轮询在工作线程上跑，句柄必须先在 UI 线程取好，别在线程池里碰 WinRT
+        _hoverHwnd = hwnd;
         var scale = GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0)
         {
@@ -250,7 +276,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void UpdateText()
     {
         var song = Data.PlayState.CurrentSong;
-        // 空间就这点：一行"歌名 - 歌手"，下面两句歌词
+        // 歌名已经从主视觉撤走，降到底部元信息行；中间这点高度全留给两行词
         var artists = song?.ArtistsStr?.Trim();
         if (artists == "SongInfo_UnknownArtist".GetLocalized())
         {
@@ -263,17 +289,72 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
                 : $"{song.Title} - {artists}";
         TitleText.Text = title;
 
-        var manager = Data.LyricManager;
         var songTitle = song?.Title ?? title;
-        var lyric = CleanLyric(manager?.CurrentLyricContent, songTitle);
+        var (current, next) = GetLyricLines(Data.LyricManager, songTitle);
 
-        SubText.Text = lyric ?? (song is null ? "点击唱片开始播放" : "暂无歌词");
+        if (current is null)
+        {
+            SubText.Text = song is null ? "点击唱片开始播放" : "暂无歌词";
+            SubTextNext.Text = "";
+            // 占位文案不该跟真的歌词一样抢眼，压小一档、压暗一档，空的下一句也让出高度
+            SubText.FontSize = 12;
+            SubText.Opacity = 0.6;
+            SubTextNext.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SubText.FontSize = 16;
+        SubText.Opacity = 1;
+        SubTextNext.Visibility = Visibility.Visible;
+        SubText.Text = current;
+        SubTextNext.Text = next ?? "";
     }
 
     /// <summary>
-    /// 歌词行清洗：多行取最后一行，"歌名"/"歌名 - 歌手"这种重复行与"词：xxx"这种制作信息都不要。
+    /// 取当前句与下一句：从当前切片索引往后找，跳过空行与制作信息，
+    /// 以及文本和上一句完全相同的切片——两行出现一模一样的词，根因就在这里，不是渲染问题。
     /// </summary>
-    private static string? CleanLyric(string? raw, string songTitle)
+    private static (string? Current, string? Next) GetLyricLines(
+        LyricManager? manager,
+        string songTitle
+    )
+    {
+        var slices = manager?.CurrentLyricSlices;
+        if (manager is null || slices is null || slices.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var start = manager.CurrentLyricIndex;
+        if (start < 0 || start >= slices.Count)
+        {
+            start = 0;
+        }
+
+        string? current = null;
+        string? next = null;
+        for (var i = start; i < slices.Count; i++)
+        {
+            var line = CleanLyricLine(slices[i].Content, songTitle);
+            if (line is null || string.Equals(line, current, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (current is null)
+            {
+                current = line;
+                continue;
+            }
+            next = line;
+            break;
+        }
+        return (current, next);
+    }
+
+    /// <summary>
+    /// 单行歌词清洗：多行取最后一行，"歌名"/"歌名 - 歌手"这种重复行与"词：xxx"这种制作信息都不要。
+    /// </summary>
+    private static string? CleanLyricLine(string? raw, string songTitle)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -503,7 +584,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 
     private void UpdateFocusText()
     {
-        FocusText.Text = $"Today Focus: {_focusSeconds / 60} min";
+        FocusText.Text = $"专注 {_focusSeconds / 60} 分";
     }
 
     private void PersistFocus()
@@ -751,14 +832,63 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         Data.MainWindow?.RequestExitFromIsland();
     }
 
-    private void Capsule_PointerEntered(object sender, PointerRoutedEventArgs e)
+    /// <summary>
+    /// 线程池里看一眼光标：没动就直接返回，一次 tick 只有一次 GetCursorPos；
+    /// 只有进出状态真的翻转时才把动作丢回 UI 线程。
+    /// </summary>
+    private void HoverTick(object? state)
     {
-        PlayGlyph.Opacity = 0.9;
+        if (!GetCursorPos(out var p))
+        {
+            return;
+        }
+        if (p.X == _hoverCursorX && p.Y == _hoverCursorY)
+        {
+            return;
+        }
+        _hoverCursorX = p.X;
+        _hoverCursorY = p.Y;
+
+        if (_hoverHwnd == IntPtr.Zero || !GetWindowRect(_hoverHwnd, out var rect))
+        {
+            return;
+        }
+
+        var inside =
+            p.X > rect.Left && p.X < rect.Right && p.Y > rect.Top && p.Y < rect.Bottom;
+        if (inside == _hoverActive)
+        {
+            return;
+        }
+
+        _hoverActive = inside;
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            PlayGlyph.Opacity = inside ? 0.9 : 0;
+            ShowHoverChrome(inside);
+        });
     }
 
-    private void Capsule_PointerExited(object sender, PointerRoutedEventArgs e)
+    /// <summary>
+    /// 音量、上下曲、右上三键、今日专注平时不占视线，指针进岛才淡入；出岛立刻退场。
+    /// 专注时长要连宽度一起让出来，所以进场先给 Visible 再抬透明度，出场反过来。
+    /// </summary>
+    private void ShowHoverChrome(bool show)
     {
-        PlayGlyph.Opacity = 0;
+        if (show)
+        {
+            FocusText.Visibility = Visibility.Visible;
+            FocusText.Opacity = 1;
+        }
+        else
+        {
+            FocusText.Opacity = 0;
+            FocusText.Visibility = Visibility.Collapsed;
+        }
+
+        VolumeRow.Opacity = show ? 1 : 0;
+        TrackButtons.Opacity = show ? 1 : 0;
+        WindowButtons.Opacity = show ? 1 : 0;
     }
 
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -774,6 +904,7 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     {
         _focusTimer.Stop();
         _focusTimer.Tick -= FocusTimer_Tick;
+        _hoverTimer.Dispose();
         PersistFocus();
         UnhookState();
         VinylSpin.Stop();

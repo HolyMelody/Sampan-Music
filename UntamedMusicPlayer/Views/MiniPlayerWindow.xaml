@@ -72,9 +72,7 @@
                 PointerPressed="Capsule_PointerPressed"
                 PointerMoved="Capsule_PointerMoved"
                 PointerReleased="Capsule_PointerReleased"
-                PointerCaptureLost="Capsule_PointerReleased"
-                PointerEntered="Capsule_PointerEntered"
-                PointerExited="Capsule_PointerExited">
+                PointerCaptureLost="Capsule_PointerReleased">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
                     <GradientStop Offset="0" Color="#FF202129"/>
@@ -136,19 +134,18 @@
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
-                <Grid Padding="10,6,8,6">
+                <Grid Padding="10,5,8,5">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="24"/>
+                    <RowDefinition Height="22"/>
                 </Grid.RowDefinitions>
 
                 <!--  左：唱片 + 唱臂（点唱片即播放 / 暂停）  -->
                 <Grid Grid.RowSpan="2"
                       Width="84"
-                      Margin="0,2,0,0"
                       HorizontalAlignment="Left"
                       VerticalAlignment="Center"
-                      Height="82">
+                      Height="78">
                     <Grid Width="74" Height="74"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center">
@@ -318,23 +315,30 @@
                     </Grid>
                 </Grid>
 
-                <!--  中：歌名 + 一句歌词 + 音量  -->
+                <!--  中：两句歌词（当前句 + 下一句）加音量，整束在盘的高度里居中  -->
                 <StackPanel Grid.Row="0"
-                            Margin="94,6,66,0"
-                            VerticalAlignment="Top"
+                            Margin="94,0,66,0"
+                            VerticalAlignment="Center"
                             Spacing="1">
-                    <TextBlock x:Name="TitleText"
-                               FontSize="13.5"
-                               FontWeight="SemiBold"
-                               Foreground="#F6F7FB"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap"/>
                     <TextBlock x:Name="SubText"
-                               FontSize="11"
-                               Foreground="#AFB8C8"
+                               FontSize="16"
+                               Foreground="#EEF1F7"
                                TextTrimming="CharacterEllipsis"
                                TextWrapping="NoWrap"/>
-                    <Grid Margin="0,8,0,0" ColumnSpacing="6">
+                    <TextBlock x:Name="SubTextNext"
+                               FontSize="12"
+                               Foreground="#7A8394"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap"/>
+                    <!--  音量：只在指针进入时淡入，出岛就让位，静置时中间只留词  -->
+                    <Grid x:Name="VolumeRow"
+                          Margin="0,6,0,0"
+                          Height="20"
+                          ColumnSpacing="6"
+                          Opacity="0">
+                        <Grid.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.14"/>
+                        </Grid.OpacityTransition>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
@@ -379,13 +383,18 @@
                     </Grid>
                 </StackPanel>
 
-                <!--  右上三键：回主界面 / 收托盘 / 退出  -->
-                <StackPanel Grid.Row="0"
+                <!--  右上三键：回主界面 / 收托盘 / 退出（指针进入才淡入）  -->
+                <StackPanel x:Name="WindowButtons"
+                            Grid.Row="0"
                             Margin="0,0,2,0"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Orientation="Horizontal"
-                            Spacing="1">
+                            Spacing="1"
+                            Opacity="0">
+                    <StackPanel.OpacityTransition>
+                        <ScalarTransition Duration="0:0:0.14"/>
+                    </StackPanel.OpacityTransition>
                     <Button Width="20" Height="20"
                             Padding="0"
                             Background="Transparent"
@@ -419,30 +428,51 @@
                     </Button>
                 </StackPanel>
 
-                <!--  底：今日专注（左）+ 播放进度（中）+ 上一曲下一曲（右），一行填满  -->
-                <Grid Grid.Row="1" Margin="94,0,6,1">
+                <!--  底：歌名（从主视觉撤到这里）+ 今日专注（指针进入才淡入）+ 进度 + 上下曲  -->
+                <Grid Grid.Row="1" Margin="94,0,6,2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="FocusText"
+                    <TextBlock x:Name="TitleText"
                                Grid.Column="0"
+                               Margin="0,0,8,0"
+                               VerticalAlignment="Center"
+                               FontSize="9.5"
+                               Foreground="#59FFFFFF"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap"/>
+                    <TextBlock x:Name="FocusText"
+                               Grid.Column="1"
+                               Margin="0,0,8,0"
                                VerticalAlignment="Center"
                                FontSize="10"
                                Foreground="#8D95A6"
-                               Text="Today Focus: 0 min"/>
+                               Text="专注 0 分"
+                               Opacity="0"
+                               Visibility="Collapsed">
+                        <TextBlock.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.14"/>
+                        </TextBlock.OpacityTransition>
+                    </TextBlock>
                     <TextBlock x:Name="ProgressText"
-                               Grid.Column="1"
-                               HorizontalAlignment="Center"
+                               Grid.Column="2"
+                               Margin="0,0,8,0"
                                VerticalAlignment="Center"
                                FontSize="10"
                                Foreground="#6C7486"
                                Text="0:00 / 0:00"/>
-                    <StackPanel Grid.Column="2"
+                    <StackPanel x:Name="TrackButtons"
+                                Grid.Column="3"
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal"
-                                Spacing="1">
+                                Spacing="1"
+                                Opacity="0">
+                        <StackPanel.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.14"/>
+                        </StackPanel.OpacityTransition>
                         <Button Width="20" Height="20"
                                 Padding="0"
                                 Background="Transparent"
