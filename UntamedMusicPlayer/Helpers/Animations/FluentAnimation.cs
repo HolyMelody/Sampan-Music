@@ -35,13 +35,11 @@ public sealed class CommonStatesHelper : DependencyObject
 
     private void V_CurrentStateChanged(object sender, VisualStateChangedEventArgs e)
     {
-        Debug.WriteLine("CHANGED");
         StateChanged?.Invoke(sender, e);
     }
 
     private void V_CurrentStateChanging(object sender, VisualStateChangedEventArgs e)
     {
-        Debug.WriteLine($"CHANGING  from {e.OldState?.Name} to {e.NewState?.Name}");
         StateChanging?.Invoke(sender, e);
     }
 
