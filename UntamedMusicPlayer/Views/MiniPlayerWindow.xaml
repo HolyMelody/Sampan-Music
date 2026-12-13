@@ -77,9 +77,9 @@
                 PointerExited="Capsule_PointerExited">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
-                    <GradientStop Offset="0" Color="#FF15151B"/>
-                    <GradientStop Offset="0.55" Color="#FF0D0D11"/>
-                    <GradientStop Offset="1" Color="#FF060608"/>
+                    <GradientStop Offset="0" Color="#FF202129"/>
+                    <GradientStop Offset="0.55" Color="#FF15161C"/>
+                    <GradientStop Offset="1" Color="#FF0A0B0F"/>
                 </LinearGradientBrush>
             </Border.Background>
             <Border.BorderBrush>
@@ -112,6 +112,20 @@
             </Border.ContextFlyout>
 
             <Grid>
+                <!--  左下角一抹极淡的暖光：和米色标签、音量条同源，黑底才不是一片死色  -->
+                <Ellipse Width="300" Height="240"
+                         Margin="-90,0,0,-110"
+                         HorizontalAlignment="Left"
+                         VerticalAlignment="Bottom"
+                         IsHitTestVisible="False">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Offset="0.3" Color="#16E9DCC1"/>
+                            <GradientStop Offset="0.62" Color="#08E9DCC1"/>
+                            <GradientStop Offset="1" Color="#00E9DCC1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
                 <!--  顶上一束极淡的玻璃光：黑胶囊有了这一层才不像一块纯色塑料  -->
                 <Border IsHitTestVisible="False" CornerRadius="23">
                     <Border.Background>
@@ -130,20 +144,20 @@
 
                 <!--  左：唱片 + 唱臂（点唱片即播放 / 暂停）  -->
                 <Grid Grid.RowSpan="2"
-                      Width="74"
+                      Width="84"
                       Margin="0,2,0,0"
                       HorizontalAlignment="Left"
                       VerticalAlignment="Center"
-                      Height="74">
-                    <Grid Width="66" Height="66"
+                      Height="82">
+                    <Grid Width="74" Height="74"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center">
                         <Grid.RenderTransform>
-                            <ScaleTransform x:Name="BreathScale" CenterX="33" CenterY="33"/>
+                            <ScaleTransform x:Name="BreathScale" CenterX="37" CenterY="37"/>
                         </Grid.RenderTransform>
 
                         <!--  盘下的一片亮场：黑盘放在黑底上，靠周围这点光把它的黑「衬」出来  -->
-                        <Ellipse Width="82" Height="82" Margin="-8" IsHitTestVisible="False">
+                        <Ellipse Width="90" Height="90" Margin="-8" IsHitTestVisible="False">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
                                     <GradientStop Offset="0.58" Color="#00FFFFFF"/>
@@ -157,11 +171,11 @@
 
                         <Grid x:Name="VinylVisual">
                             <Grid.RenderTransform>
-                                <RotateTransform x:Name="VinylRotate" Angle="0" CenterX="33" CenterY="33"/>
+                                <RotateTransform x:Name="VinylRotate" Angle="0" CenterX="37" CenterY="37"/>
                             </Grid.RenderTransform>
 
                             <!--  盘身：一片近乎均匀的黑（唱片是平的，不能做中心亮边缘暗的球）  -->
-                            <Ellipse Width="66" Height="66">
+                            <Ellipse Width="74" Height="74">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.15,0" EndPoint="0.85,1">
                                         <GradientStop Offset="0" Color="#FF1E2028"/>
@@ -171,15 +185,15 @@
                                 </Ellipse.Fill>
                             </Ellipse>
                             <!--  外缘：一圈细银环（压暗一档，只做边界不抢光），再叠一道极淡的外晕让右下缘也有银边  -->
-                            <Ellipse Width="66" Height="66" Stroke="#FF6E7686" StrokeThickness="1"/>
-                            <Ellipse Width="65" Height="65" Stroke="#1FFFFFFF" StrokeThickness="0.5"/>
+                            <Ellipse Width="74" Height="74" Stroke="#FF6E7686" StrokeThickness="1"/>
+                            <Ellipse Width="73" Height="73" Stroke="#1FFFFFFF" StrokeThickness="0.5"/>
                             <!--  沟槽：三道宽一点的同心环，99 物理像素下比六道细线更「有沟」  -->
-                            <Ellipse Width="60" Height="60" Stroke="#18FFFFFF" StrokeThickness="1.15"/>
-                            <Ellipse Width="50" Height="50" Stroke="#13FFFFFF" StrokeThickness="1.1"/>
-                            <Ellipse Width="40" Height="40" Stroke="#0FFFFFFF" StrokeThickness="1"/>
-                            <Ellipse Width="32" Height="32" Stroke="#0AFFFFFF" StrokeThickness="0.8"/>
+                            <Ellipse Width="67" Height="67" Stroke="#18FFFFFF" StrokeThickness="1.2"/>
+                            <Ellipse Width="56" Height="56" Stroke="#13FFFFFF" StrokeThickness="1.15"/>
+                            <Ellipse Width="45" Height="45" Stroke="#0FFFFFFF" StrokeThickness="1"/>
+                            <Ellipse Width="36" Height="36" Stroke="#0AFFFFFF" StrokeThickness="0.85"/>
                             <!--  下半没入暗处：沟槽在背光侧本来就看不见，压一层垂直渐隐的暗（缩 3px，别把外环也吃掉）  -->
-                            <Ellipse Width="60" Height="60" IsHitTestVisible="False">
+                            <Ellipse Width="68" Height="68" IsHitTestVisible="False">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.5,1" EndPoint="0.5,0.26">
                                         <GradientStop Offset="0" Color="#3A000000"/>
@@ -189,7 +203,7 @@
                                 </Ellipse.Fill>
                             </Ellipse>
                             <!--  中心标签：一块干净的深灰盘，外面一圈米色细环  -->
-                            <Ellipse Width="21" Height="21">
+                            <Ellipse Width="23" Height="23">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.15,0" EndPoint="0.85,1">
                                         <GradientStop Offset="0" Color="#FF282B34"/>
@@ -197,28 +211,33 @@
                                     </LinearGradientBrush>
                                 </Ellipse.Fill>
                             </Ellipse>
-                            <Ellipse Width="21" Height="21" Stroke="#A8E9DCC1" StrokeThickness="0.8"/>
-                            <Ellipse Width="15" Height="15" Stroke="#56E9DCC1" StrokeThickness="0.5"/>
+                            <Ellipse Width="23" Height="23" Stroke="#B8E9DCC1" StrokeThickness="0.9"/>
+                            <Ellipse Width="17" Height="17" Stroke="#60E9DCC1" StrokeThickness="0.55"/>
                             <!--  标签上一道偏心米色刻线：跟着盘转，肉眼就能看出它在动  -->
-                            <Rectangle Width="7" Height="1"
-                                       Margin="0,-6.5,0,0"
+                            <Rectangle Width="7.5" Height="1"
+                                       Margin="0,-7.4,0,0"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
                                        Fill="#DCCFB4"
-                                       Opacity="0.7"/>
-                            <Ellipse Width="2.8" Height="2.8" Fill="#FF07070B"/>
+                                       Opacity="0.75"/>
+                            <Ellipse Width="3.2" Height="3.2" Fill="#FF07070B"/>
                         </Grid>
 
                         <!--  固定光层：光源不动，盘转时高光留在原位——这一层刻意不放进旋转组  -->
-                        <Grid Width="66" Height="66" IsHitTestVisible="False">
-                            <!--  宽月牙：真实黑胶的高光是一道有宽度的弧带，不是一根细线。外淡内浓三层叠出体积  -->
-                            <Path Data="M 6,18.7 A 30.6,30.6 0 0 1 60,18.7" Stroke="#14FFFFFF" StrokeThickness="2.2"/>
-                            <Path Data="M 8,19.1 A 28.6,28.6 0 0 1 56,19.1" Stroke="#2EFFFFFF" StrokeThickness="2.6"/>
-                            <Path Data="M 10,20 A 26.4,26.4 0 0 1 56,20" Stroke="#1AFFFFFF" StrokeThickness="1.6"/>
+                        <Grid Width="74" Height="74" IsHitTestVisible="False">
+                            <!--  宽月牙：真实黑胶的高光是一道有宽度的弧带，不是一根细线。最外一层柔边 + 外淡内浓三层叠出体积  -->
+                            <Path Data="M 5,21.4 A 35.6,35.6 0 0 1 69,21.4" Stroke="#07FFFFFF" StrokeThickness="4.4"/>
+                            <Path Data="M 7,19.8 A 34.6,34.6 0 0 1 67,19.8" Stroke="#14FFFFFF" StrokeThickness="2.3"/>
+                            <Path Data="M 9,20.7 A 32.4,32.4 0 0 1 65,20.7" Stroke="#2EFFFFFF" StrokeThickness="2.7"/>
+                            <Path Data="M 11,22 A 30,30 0 0 1 63,22" Stroke="#1AFFFFFF" StrokeThickness="1.7"/>
                             <!--  正上方一段最亮的窄反光点：光带里最集中的那一点  -->
-                            <Path Data="M 22,5.1 A 30,30 0 0 1 44,5.1" Stroke="#56FFFFFF" StrokeThickness="1.4"/>
+                            <Path Data="M 24.6,5.6 A 33.8,33.8 0 0 1 49.4,5.6" Stroke="#56FFFFFF" StrokeThickness="1.4"/>
+                            <!--  外缘一段米色弧光，落在背光的右下；盘缘下半再透一点米色——外圈也有「撞色」  -->
+                            <Path Data="M 69,55.5 A 37,37 0 0 1 5,55.5" Stroke="#1AE9DCC1" StrokeThickness="1.2"/>
+                            <Path Data="M 70.8,49.3 A 36,36 0 0 1 49.3,70.8" Stroke="#40E9DCC1" StrokeThickness="2.6"/>
+                            <Path Data="M 70.8,49.3 A 36,36 0 0 1 49.3,70.8" Stroke="#7AE9DCC1" StrokeThickness="0.9"/>
                             <!--  斜向镜面反光带：压得很淡，只给盘面一层空气感  -->
-                            <Ellipse Width="66" Height="66">
+                            <Ellipse Width="74" Height="74">
                                 <Ellipse.Fill>
                                     <LinearGradientBrush StartPoint="0.06,0" EndPoint="0.94,1">
                                         <GradientStop Offset="0" Color="#00FFFFFF"/>
@@ -233,60 +252,60 @@
 
                         <!--  唱臂：配重 + 轴座 + 三层银杆 + 三角针头；暂停时整条抬起来  -->
                         <Grid x:Name="Tonearm"
-                              Width="66"
-                              Height="66"
+                              Width="74"
+                              Height="74"
                               Opacity="0.96"
                               IsHitTestVisible="False">
                             <Grid.RenderTransform>
-                                <RotateTransform x:Name="ArmRotate" Angle="0" CenterX="57.8" CenterY="5.8"/>
+                                <RotateTransform x:Name="ArmRotate" Angle="0" CenterX="64.8" CenterY="6.5"/>
                             </Grid.RenderTransform>
                             <!--  杆影：先铺一层暗再叠亮杆，金属才有厚度  -->
-                            <Path Data="M 57.8,5.8 L 39.6,22.3" Stroke="#70000000" StrokeThickness="2.6" StrokeLineJoin="Round"/>
-                            <Path Data="M 57.8,5.8 L 39.6,22.3" Stroke="#E2E8F2" StrokeThickness="1.9" StrokeLineJoin="Round"/>
-                            <Path Data="M 57.8,5.8 L 39.6,22.3" Stroke="#8C9DB6" StrokeThickness="0.8" StrokeLineJoin="Round" Opacity="0.9"/>
-                            <Path Data="M 57.1,6.1 L 39.3,22.3" Stroke="#FFFFFF" StrokeThickness="0.45" StrokeLineJoin="Round" Opacity="0.8"/>
+                            <Path Data="M 64.8,6.5 L 44.4,25" Stroke="#70000000" StrokeThickness="2.7" StrokeLineJoin="Round"/>
+                            <Path Data="M 64.8,6.5 L 44.4,25" Stroke="#E2E8F2" StrokeThickness="2" StrokeLineJoin="Round"/>
+                            <Path Data="M 64.8,6.5 L 44.4,25" Stroke="#8C9DB6" StrokeThickness="0.85" StrokeLineJoin="Round" Opacity="0.9"/>
+                            <Path Data="M 64,6.8 L 44.1,25" Stroke="#FFFFFF" StrokeThickness="0.45" StrokeLineJoin="Round" Opacity="0.8"/>
                             <!--  配重：轴另一端的金属疙瘩  -->
-                            <Ellipse Width="7.2" Height="7.2"
-                                     Margin="57.6,0,0,0"
+                            <Ellipse Width="8.1" Height="8.1"
+                                     Margin="64.6,0,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Fill="#8E97A6"/>
-                            <Ellipse Width="7.2" Height="7.2"
-                                     Margin="57.6,0,0,0"
+                            <Ellipse Width="8.1" Height="8.1"
+                                     Margin="64.6,0,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Stroke="#40FFFFFF"
                                      StrokeThickness="0.5"/>
                             <!--  轴座  -->
-                            <Ellipse Width="7.8" Height="7.8"
-                                     Margin="53.9,1.9,0,0"
+                            <Ellipse Width="8.7" Height="8.7"
+                                     Margin="60.4,2.1,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Fill="#DCE3EE"/>
-                            <Ellipse Width="7.8" Height="7.8"
-                                     Margin="53.9,1.9,0,0"
+                            <Ellipse Width="8.7" Height="8.7"
+                                     Margin="60.4,2.1,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Stroke="#5A6270"
                                      StrokeThickness="0.7"/>
-                            <Ellipse Width="2.4" Height="2.4"
-                                     Margin="56.6,4.6,0,0"
+                            <Ellipse Width="2.7" Height="2.7"
+                                     Margin="63.5,5.2,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Fill="#414958"/>
                             <!--  针头：三角压向盘面，带一道高光边  -->
-                            <Path Data="M 35.5,25.6 L 42.1,21 L 42.1,25.6 Z" Fill="#D8DFEA"/>
-                            <Path Data="M 35.5,25.6 L 42.1,21" Stroke="#FFFFFF" StrokeThickness="0.5" Opacity="0.9"/>
-                            <Ellipse Width="2" Height="2"
-                                     Margin="35.2,24.8,0,0"
+                            <Path Data="M 39.8,28.7 L 47.2,23.6 L 47.2,28.7 Z" Fill="#D8DFEA"/>
+                            <Path Data="M 39.8,28.7 L 47.2,23.6" Stroke="#FFFFFF" StrokeThickness="0.5" Opacity="0.9"/>
+                            <Ellipse Width="2.2" Height="2.2"
+                                     Margin="39.5,27.8,0,0"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Top"
                                      Fill="#08080B"/>
                         </Grid>
 
                         <!--  悬停浮出播放 / 暂停符号（不跟着转）  -->
-                        <Grid x:Name="PlayGlyph" Width="66" Height="66" Opacity="0" IsHitTestVisible="False">
-                            <Ellipse Width="24" Height="24" Fill="#CC000000"/>
+                        <Grid x:Name="PlayGlyph" Width="74" Height="74" Opacity="0" IsHitTestVisible="False">
+                            <Ellipse Width="26" Height="26" Fill="#CC000000"/>
                             <FontIcon x:Name="PlayGlyphIcon"
                                       FontFamily="Segoe MDL2 Assets"
                                       FontSize="10"
@@ -295,13 +314,13 @@
                         </Grid>
 
                         <!--  点击热区  -->
-                        <Grid Width="66" Height="66" Background="Transparent" PointerPressed="Vinyl_PointerPressed"/>
+                        <Grid Width="74" Height="74" Background="Transparent" PointerPressed="Vinyl_PointerPressed"/>
                     </Grid>
                 </Grid>
 
                 <!--  中：歌名 + 一句歌词 + 音量  -->
                 <StackPanel Grid.Row="0"
-                            Margin="84,4,66,0"
+                            Margin="94,6,66,0"
                             VerticalAlignment="Top"
                             Spacing="1">
                     <TextBlock x:Name="TitleText"
@@ -401,7 +420,7 @@
                 </StackPanel>
 
                 <!--  底：今日专注（左）+ 播放进度（中）+ 上一曲下一曲（右），一行填满  -->
-                <Grid Grid.Row="1" Margin="84,0,6,1">
+                <Grid Grid.Row="1" Margin="94,0,6,1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>

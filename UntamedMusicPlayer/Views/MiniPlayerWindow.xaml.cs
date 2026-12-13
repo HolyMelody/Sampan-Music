@@ -24,8 +24,8 @@ namespace UntamedMusicPlayer.Views;
 /// </summary>
 public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
 {
-    private const int CapsuleWidthDip = 344;
-    private const int CapsuleHeightDip = 112;
+    private const int CapsuleWidthDip = 372;
+    private const int CapsuleHeightDip = 124;
 
     /// <summary>
     /// 专注时长每累计这么多秒落一次盘，避免每秒写设置
