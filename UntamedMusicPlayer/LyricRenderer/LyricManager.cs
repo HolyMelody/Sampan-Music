@@ -6,6 +6,8 @@ using UntamedMusicPlayer.Messages;
 using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.Playback;
 using UntamedMusicPlayer.Services;
+using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
+using UntamedMusicPlayer.Contracts.Models;
 
 namespace UntamedMusicPlayer.LyricRenderer;
 
@@ -32,6 +34,8 @@ public sealed partial class LyricManager
         dispatcher.TryEnqueue(() => action());
     }
     private readonly SharedPlaybackState _state;
+    private long _lyricRequestVersion;
+    private CancellationTokenSource? _lyricRequestCancellation;
 
     /// <summary>
     /// 当前歌词切片在集合中的索引
@@ -83,6 +87,15 @@ public sealed partial class LyricManager
         Messenger.Register<FontSizeChangeMessage>(this);
         Messenger.Register<LyricOffsetChangeMessage>(this);
         _state = state;
+        _state.PropertyChanged += OnPlaybackStateChanged;
+    }
+
+    private void OnPlaybackStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SharedPlaybackState.CurrentSong)) return;
+        Interlocked.Increment(ref _lyricRequestVersion);
+        CancelRequest(Volatile.Read(ref _lyricRequestCancellation));
+        ResetSlices();
     }
 
     public void Receive(FontSizeChangeMessage message)
@@ -107,43 +120,86 @@ public sealed partial class LyricManager
     /// </summary>
     public async void GetSongLyric()
     {
-        var song = _state.CurrentSong!;
-        var lyric = song.Lyric;
-        if (string.IsNullOrWhiteSpace(lyric))
+        var song = _state.CurrentSong;
+        if (song is null) return;
+        var requestVersion = Interlocked.Increment(ref _lyricRequestVersion);
+        var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var previous = Interlocked.Exchange(ref _lyricRequestCancellation, cancellation);
+        CancelRequest(previous);
+        var identity = GetSongIdentity(_state.CurrentBriefSong, song);
+        try
         {
-            // 没有内嵌歌词时兜底: 本地找同名 .lrc, 在线按歌名+歌手去抓
-            lyric = await LyricFetcher.FetchForSongAsync(
-                song.Title ?? "",
-                song.ArtistsStr ?? "",
-                song.Duration,
-                song.Path ?? ""
-            );
+            var lyric = song.Lyric ?? "";
+            if (string.IsNullOrWhiteSpace(lyric))
+                lyric = await LyricFetcher.FetchForSongAsync(song, identity, token);
+            if (!IsCurrentLyricRequest(requestVersion, identity, song, token)) return;
             if (!string.IsNullOrWhiteSpace(lyric))
-            {
                 song.Lyric = lyric;
-            }
+            var slices = await LyricParser.GetLyricSlices(lyric, song.Duration);
+
+            Post(() =>
+            {
+                if (!IsCurrentLyricRequest(requestVersion, identity, song, token)) return;
+                ApplySlices(slices, song.Title);
+            });
         }
-        var slices = await LyricParser.GetLyricSlices(lyric, song.Duration);
-
-        Post(() =>
+        catch (OperationCanceledException) { }
+        catch
         {
-            CurrentLyricSlices = slices;
-            CurrentLyricIndex = 0;
-            _isManuallyAdjusted = false;
-            _manualLyricOffset = 0;
-            UpdateLyricAdjustDisplay();
+            Post(() =>
+            {
+                if (IsCurrentLyricRequest(requestVersion, identity, song, token)) ApplySlices([], song.Title);
+            });
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _lyricRequestCancellation, null, cancellation);
+            cancellation.Dispose();
+        }
+    }
 
-            if (CurrentLyricSlices.Count > 0)
-            {
-                CurrentLyricSlices[0].IsCurrent = true;
-                CurrentLyricContent = CurrentLyricSlices[0].Content;
-            }
-            else
-            {
-                CurrentLyricContent =
-                    $"{_state.CurrentSong!.Title}\n{"Lyric_NoLyric".GetLocalized()}";
-            }
-        });
+    private static void CancelRequest(CancellationTokenSource? cancellation)
+    {
+        try { cancellation?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private bool IsCurrentLyricRequest(long version, string identity,
+        IDetailedSongInfoBase song, CancellationToken token) =>
+        !token.IsCancellationRequested
+        && version == Volatile.Read(ref _lyricRequestVersion)
+        && ReferenceEquals(song, _state.CurrentSong)
+        && identity == GetSongIdentity(_state.CurrentBriefSong, song);
+
+    private static string GetSongIdentity(IBriefSongInfoBase? brief,
+        IDetailedSongInfoBase song)
+    {
+        if ((song as BriefCloudOnlineSongInfo ?? brief as BriefCloudOnlineSongInfo) is { } online)
+            return online.SourceSlot == 0
+                ? $"online:netease:{online.ID}"
+                : $"online:source:{online.SourceSlot}:{online.AggregatorSongId}";
+        if (!string.IsNullOrWhiteSpace(song.Path))
+            return song.IsOnline ? $"online:url:{song.Path}" : $"local:{song.Path}";
+        return $"song:{song.Title}|{song.ArtistsStr}|{song.Duration.Ticks}";
+    }
+
+    private void ApplySlices(List<LyricSlice> slices, string title)
+    {
+        CurrentLyricSlices = slices;
+        CurrentLyricIndex = 0;
+        _isManuallyAdjusted = false;
+        _manualLyricOffset = 0;
+        UpdateLyricAdjustDisplay();
+        if (slices.Count > 0)
+        {
+            slices[0].IsCurrent = true;
+            CurrentLyricContent = slices[0].Content;
+        }
+        else
+        {
+            CurrentLyricContent = $"{title}\n{"Lyric_NoLyric".GetLocalized()}";
+        }
     }
 
     /// <summary>
@@ -173,6 +229,8 @@ public sealed partial class LyricManager
             return;
         }
 
+        var slices = CurrentLyricSlices;
+        var requestVersion = Volatile.Read(ref _lyricRequestVersion);
         var newIndex = GetCurrentLyricIndex(_state.CurrentPlayingTime.TotalMilliseconds);
         if (newIndex == CurrentLyricIndex)
         {
@@ -181,6 +239,8 @@ public sealed partial class LyricManager
 
         Post(() =>
         {
+            if (requestVersion != Volatile.Read(ref _lyricRequestVersion)
+                || !ReferenceEquals(slices, CurrentLyricSlices)) return;
             if (newIndex < 0 || newIndex >= CurrentLyricSlices.Count)
             {
                 return;
@@ -232,19 +292,31 @@ public sealed partial class LyricManager
     /// </summary>
     public void Reset()
     {
+        Interlocked.Increment(ref _lyricRequestVersion);
+        CancelRequest(Volatile.Read(ref _lyricRequestCancellation));
+        ResetSlices();
+    }
+
+    private void ResetSlices()
+    {
+        var version = Volatile.Read(ref _lyricRequestVersion);
         Post(() =>
         {
+            if (version != Volatile.Read(ref _lyricRequestVersion)) return;
             CurrentLyricIndex = 0;
             CurrentLyricContent = "";
             _isManuallyAdjusted = false;
             _manualLyricOffset = 0;
             UpdateLyricAdjustDisplay();
-            CurrentLyricSlices.Clear();
+            CurrentLyricSlices = [];
         });
     }
 
     public void Dispose()
     {
+        _state.PropertyChanged -= OnPlaybackStateChanged;
+        Interlocked.Increment(ref _lyricRequestVersion);
+        CancelRequest(Volatile.Read(ref _lyricRequestCancellation));
         Messenger.Unregister<FontSizeChangeMessage>(this);
         Messenger.Unregister<LyricOffsetChangeMessage>(this);
         GC.SuppressFinalize(this);

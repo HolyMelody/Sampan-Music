@@ -14,21 +14,39 @@ namespace UntamedMusicPlayer.ViewModels;
 
 public sealed partial class LyricViewModel : ObservableObject, IDisposable
 {
+    private IDetailedSongInfoBase? _observedSong;
+
     [ObservableProperty]
     public partial bool IsShowCoverEnabled { get; set; }
 
     public LyricViewModel()
     {
-        IsShowCoverEnabled = Data.PlayState.CurrentSong?.Cover is not null;
         Data.PlayState.PropertyChanged += OnStateChanged;
+        ObserveCurrentSong();
     }
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SharedPlaybackState.CurrentSong))
         {
-            IsShowCoverEnabled = Data.PlayState.CurrentSong?.Cover is not null;
+            ObserveCurrentSong();
         }
+    }
+
+    private void ObserveCurrentSong()
+    {
+        if (_observedSong is INotifyPropertyChanged previous)
+            previous.PropertyChanged -= OnCurrentSongPropertyChanged;
+        _observedSong = Data.PlayState.CurrentSong;
+        if (_observedSong is INotifyPropertyChanged current)
+            current.PropertyChanged += OnCurrentSongPropertyChanged;
+        IsShowCoverEnabled = _observedSong?.Cover is not null;
+    }
+
+    private void OnCurrentSongPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IDetailedSongInfoBase.Cover))
+            IsShowCoverEnabled = _observedSong?.Cover is not null;
     }
 
     public void ListView_ItemClick(object _, ItemClickEventArgs e)
@@ -151,5 +169,7 @@ public sealed partial class LyricViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         Data.PlayState.PropertyChanged -= OnStateChanged;
+        if (_observedSong is INotifyPropertyChanged current)
+            current.PropertyChanged -= OnCurrentSongPropertyChanged;
     }
 }

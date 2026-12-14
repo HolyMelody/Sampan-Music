@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <CopySampanPackageToDesktop Condition="'$(CopySampanPackageToDesktop)' == ''">true</CopySampanPackageToDesktop>
+    <SampanDesktopDirectory Condition="'$(SampanDesktopDirectory)' == '' and '$(OS)' == 'Windows_NT'">$(USERPROFILE)\Desktop</SampanDesktopDirectory>
+  </PropertyGroup>
+
+  <!-- Package identity stays unchanged so an existing installation can be upgraded.
+       The MSIX filename is independent of that identity. -->
+  <Target Name="SetSampanPackageArtifactName" BeforeTargets="_ComputeAppxPackageOutput"
+          Condition="'$(AppxPackageName)' == ''">
+    <PropertyGroup>
+      <AppxPackageName>SampanMusic_$(Platform)</AppxPackageName>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Run only after a real package was generated, never after an ordinary build.
+       Copy the install layout too, including its certificate/dependencies when generated. -->
+  <Target Name="CopySampanPackageToDesktop" AfterTargets="_GenerateAppxPackage"
+          Condition="'$(CopySampanPackageToDesktop)' == 'true' and '$(SampanDesktopDirectory)' != '' and Exists('$(AppxPackageOutput)')">
+    <PropertyGroup>
+      <_SampanDesktopLayout>$(SampanDesktopDirectory)/Sampan Music 安装包/$(AppxPackageName)/</_SampanDesktopLayout>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SampanInstallerFiles Include="$(AppxPackageTestDir)**/*" />
+    </ItemGroup>
+    <MakeDir Directories="$(SampanDesktopDirectory);$(_SampanDesktopLayout)" />
+    <Copy SourceFiles="@(_SampanInstallerFiles)"
+          DestinationFiles="@(_SampanInstallerFiles->'$(_SampanDesktopLayout)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(AppxPackageOutput)" DestinationFolder="$(SampanDesktopDirectory)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Sampan Music MSIX 已复制到桌面：$(SampanDesktopDirectory)/$([System.IO.Path]::GetFileName('$(AppxPackageOutput)'))" />
+  </Target>
+</Project>

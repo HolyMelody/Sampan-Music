@@ -17,8 +17,8 @@
             <Setter Property="Maximum" Value="12"/>
             <Setter Property="Minimum" Value="-12"/>
             <Setter Property="Orientation" Value="Vertical"/>
-            <Setter Property="SmallChange" Value="1"/>
-            <Setter Property="StepFrequency" Value="1"/>
+            <Setter Property="SmallChange" Value="0.5"/>
+            <Setter Property="StepFrequency" Value="0.5"/>
             <Setter Property="SnapsTo" Value="StepValues"/>
         </Style>
     </ContentDialog.Resources>
@@ -54,6 +54,40 @@
                           IsOn="{x:Bind IsNormalizationOn, Mode=TwoWay}"
                           OffContent="关"
                           OnContent="开"
+                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
+        </Grid>
+
+        <Grid ColumnSpacing="10" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Uid="EqualizerDialog_PreampTitle" FontSize="13"/>
+                <Slider x:Name="PreampSlider" Minimum="-24" Maximum="0"
+                        SmallChange="0.5" StepFrequency="0.5" Value="0"
+                        ValueChanged="Preamp_ValueChanged"/>
+                <TextBlock x:Name="EffectivePreampValue" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            </StackPanel>
+            <TextBlock x:Name="PreampValue" Grid.Column="1" MinWidth="52"
+                       VerticalAlignment="Center" HorizontalAlignment="Right"
+                       FontSize="12" Text="0 dB"/>
+        </Grid>
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomTitle" FontSize="13"/>
+                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomDescription"
+                           FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            </StackPanel>
+            <ToggleSwitch x:Name="AutoHeadroomSwitch" Grid.Column="1"
+                          Toggled="AutoHeadroom_Toggled"
+                          OffContent="关" OnContent="开"
                           Style="{StaticResource ReverseToggleSwitchStyle}"/>
         </Grid>
 

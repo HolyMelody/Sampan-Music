@@ -717,6 +717,15 @@
   <data name="EqualizerDialog_NormalizationDescription.Text" xml:space="preserve">
     <value>平衡本机歌曲间的音量差异</value>
   </data>
+  <data name="EqualizerDialog_PreampTitle.Text" xml:space="preserve">
+    <value>前级增益</value>
+  </data>
+  <data name="EqualizerDialog_AutoHeadroomTitle.Text" xml:space="preserve">
+    <value>自动保留峰值余量</value>
+  </data>
+  <data name="EqualizerDialog_AutoHeadroomDescription.Text" xml:space="preserve">
+    <value>频段提升时自动衰减前级，降低数字削波风险</value>
+  </data>
   <data name="EditSongInfoDialog.CloseButtonText" xml:space="preserve">
     <value>取消</value>
   </data>
@@ -1084,5 +1093,47 @@
   </data>
   <data name="Settings_LoudnessNormalizationToggle.AutomationProperties.Name" xml:space="preserve">
     <value>启用响度归一</value>
+  </data>
+  <data name="Settings_OnlineCache.Header" xml:space="preserve">
+    <value>在线播放缓存</value>
+  </data>
+  <data name="Settings_OnlineCache.Description" xml:space="preserve">
+    <value>缓存完整的在线歌曲以便再次播放；此空间与下载目录和本地音乐库相互独立。</value>
+  </data>
+  <data name="Settings_OnlineCacheRefresh.Content" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="Settings_OnlineCacheClear.Content" xml:space="preserve">
+    <value>清理缓存</value>
+  </data>
+  <data name="Settings_OnlineCacheAutomatic.Header" xml:space="preserve">
+    <value>自动缓存在线歌曲</value>
+  </data>
+  <data name="Settings_OnlineCacheAutomatic.Description" xml:space="preserve">
+    <value>关闭后仍可播放已缓存歌曲，但不会继续后台下载缓存。</value>
+  </data>
+  <data name="Settings_OnlineCacheCapacity.Header" xml:space="preserve">
+    <value>缓存空间上限（MB）</value>
+  </data>
+  <data name="Settings_OnlineCacheCapacity.Description" xml:space="preserve">
+    <value>256–32768 MB；空间不足时自动移除最久未使用的缓存。</value>
+  </data>
+  <data name="Settings_OnlineCacheUsage" xml:space="preserve">
+    <value>已用 {size}，{count} 首缓存歌曲，{pending} 项正在缓存</value>
+  </data>
+  <data name="Settings_OnlineCacheClearTitle" xml:space="preserve">
+    <value>清理在线播放缓存？</value>
+  </data>
+  <data name="Settings_OnlineCacheClearDescription" xml:space="preserve">
+    <value>这会停止正在进行的缓存任务并删除在线播放缓存。已下载的歌曲和本地音乐不会受到影响。</value>
+  </data>
+  <data name="Settings_OnlineCacheCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Settings_OnlineCacheUnavailable" xml:space="preserve">
+    <value>部分缓存文件当前无法读取。</value>
+  </data>
+  <data name="EqualizerDialog_EffectivePreampFormat" xml:space="preserve">
+    <value>实际前级 {0:0.0} dB</value>
   </data>
 </root>

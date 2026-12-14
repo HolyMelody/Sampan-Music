@@ -23,7 +23,10 @@ public static class OnlinePlaybackCache
         AllowAutoRedirect = true,
     }) { Timeout = TimeSpan.FromMinutes(3) };
     private static readonly object Gate = new();
+    private static readonly SemaphoreSlim DownloadSlots = new(2);
     private static readonly Dictionary<string, CancellationTokenSource> InProgress = new(StringComparer.OrdinalIgnoreCase);
+    private static bool AutomaticCachingEnabled = true;
+    private static long CapacityBytes = MaxCacheBytes;
     private static readonly string Root = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "UntamedMusicPlayer", "OnlineCache");
@@ -70,6 +73,7 @@ public static class OnlinePlaybackCache
         {
             lock (Gate)
             {
+                if (!AutomaticCachingEnabled) return;
                 var alreadyCached = Directory.Exists(Root)
                     && Directory.EnumerateFiles(Root, key + ".*")
                         .Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
@@ -87,10 +91,15 @@ public static class OnlinePlaybackCache
         _ = Task.Run(async () =>
         {
             var temp = Path.Combine(Root, key + ".part");
+            var slotAcquired = false;
             try
             {
-                Directory.CreateDirectory(Root);
                 var token = cancellation.Token;
+                await DownloadSlots.WaitAsync(token).ConfigureAwait(false);
+                slotAcquired = true;
+                Directory.CreateDirectory(Root);
+                long entryLimit;
+                lock (Gate) entryLimit = Math.Min(MaxCacheBytes, CapacityBytes);
                 using var response = await Http.GetAsync(streamUrl, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.ContentRange is not null)
@@ -100,7 +109,7 @@ public static class OnlinePlaybackCache
                 var extension = ExtensionFromContentType(mediaType);
                 var target = keyPath + extension;
                 var expectedBytes = response.Content.Headers.ContentLength;
-                if (expectedBytes > MaxCacheBytes) throw new InvalidDataException("Online stream exceeds cache entry limit.");
+                if (expectedBytes > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
                 long total = 0;
                 await using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
                 await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
@@ -111,7 +120,7 @@ public static class OnlinePlaybackCache
                         var read = await source.ReadAsync(buffer, token).ConfigureAwait(false);
                         if (read == 0) break;
                         total += read;
-                        if (total > MaxCacheBytes) throw new InvalidDataException("Online stream exceeds cache entry limit.");
+                        if (total > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
                         await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                     }
                     await output.FlushAsync(token).ConfigureAwait(false);
@@ -122,6 +131,7 @@ public static class OnlinePlaybackCache
                 lock (Gate)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (total > CapacityBytes) throw new InvalidDataException("Cache capacity was reduced during download.");
                     File.Move(temp, target, true);
                     foreach (var duplicate in Directory.EnumerateFiles(Root, key + ".*")
                                  .Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
@@ -137,8 +147,93 @@ public static class OnlinePlaybackCache
                 // Avoid writing stream URLs here: they may contain short-lived credentials.
                 Logger.ZLogDebug($"在线歌曲缓存未完成: {song.Title}, reason={ex.GetType().Name}");
             }
-            finally { lock (Gate) { InProgress.Remove(key); cancellation.Dispose(); } }
+            finally
+            {
+                if (slotAcquired) DownloadSlots.Release();
+                lock (Gate) { InProgress.Remove(key); cancellation.Dispose(); }
+            }
         });
+    }
+
+    /// <summary>Automatic filling can be disabled without deleting or disabling existing cache hits.</summary>
+    public static void Configure(bool automaticCachingEnabled, long capacityBytes)
+    {
+        lock (Gate)
+        {
+            AutomaticCachingEnabled = automaticCachingEnabled;
+            CapacityBytes = Math.Clamp(capacityBytes, 256L * 1024 * 1024, 32L * 1024 * 1024 * 1024);
+            if (!automaticCachingEnabled)
+                foreach (var cancellation in InProgress.Values) cancellation.Cancel();
+        }
+        _ = Task.Run(() => { lock (Gate) EvictIfNeeded(); });
+    }
+
+    /// <summary>Removes an unusable cache entry so playback can resolve the online source again.</summary>
+    public static void Invalidate(IBriefSongInfoBase song, int qualityLevel)
+    {
+        if (song is not IBriefOnlineSongInfo online || GetKeyPath(online, qualityLevel) is not { } keyPath) return;
+        var key = Path.GetFileName(keyPath);
+        lock (Gate)
+        {
+            if (InProgress.TryGetValue(key, out var cancellation)) cancellation.Cancel();
+            try
+            {
+                if (!Directory.Exists(Root)) return;
+                foreach (var file in Directory.EnumerateFiles(Root, key + ".*")
+                             .Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase)))
+                    try { File.Delete(file); } catch { }
+            }
+            catch (Exception ex) { Logger.ZLogDebug($"无法移除失效缓存: reason={ex.GetType().Name}"); }
+        }
+    }
+
+    public readonly record struct CacheUsage(long CompletedBytes, int CompletedFiles, int PendingDownloads, int UnavailableFiles);
+
+    /// <summary>Reads disk usage off the UI thread. Partial files never count as playable tracks.</summary>
+    public static Task<CacheUsage> GetUsageAsync() => Task.Run(() =>
+    {
+        lock (Gate) return ReadUsageUnsafe();
+    });
+
+    /// <summary>Clears playback cache only; local music, downloads and playlists are never touched.</summary>
+    public static Task<CacheUsage> ClearAsync() => Task.Run(() =>
+    {
+        lock (Gate)
+        {
+            foreach (var cancellation in InProgress.Values) cancellation.Cancel();
+            try
+            {
+                if (Directory.Exists(Root))
+                    foreach (var file in Directory.EnumerateFiles(Root))
+                    {
+                        // Active writers own their temporary file and remove it after cancellation.
+                        if (file.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
+                            && InProgress.ContainsKey(Path.GetFileNameWithoutExtension(file))) continue;
+                        try { File.Delete(file); } catch { }
+                    }
+            }
+            catch (Exception ex) { Logger.ZLogDebug($"在线歌曲缓存清理未完成: reason={ex.GetType().Name}"); }
+            return ReadUsageUnsafe();
+        }
+    });
+
+    private static CacheUsage ReadUsageUnsafe()
+    {
+        long bytes = 0;
+        var count = 0;
+        var unavailable = 0;
+        try
+        {
+            if (Directory.Exists(Root))
+                foreach (var path in Directory.EnumerateFiles(Root))
+                {
+                    if (path.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) continue;
+                    try { bytes += new FileInfo(path).Length; count++; }
+                    catch { unavailable++; }
+                }
+        }
+        catch { unavailable++; }
+        return new(bytes, count, InProgress.Count, unavailable);
     }
 
     public static void CancelPending()
@@ -181,7 +276,7 @@ public static class OnlinePlaybackCache
             var total = files.Sum(f => f.Length);
             foreach (var file in files)
             {
-                if (total <= MaxCacheBytes) break;
+                if (total <= CapacityBytes) break;
                 try { var length = file.Length; file.Delete(); total -= length; } catch { }
             }
         }

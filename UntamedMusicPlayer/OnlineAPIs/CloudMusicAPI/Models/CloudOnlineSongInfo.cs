@@ -1,11 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Net;
+using System.ComponentModel;
+using System.Runtime.InteropServices.WindowsRuntime;
 using MemoryPack;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Media.Imaging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.OnlineAPIs.Aggregator;
+using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.Services;
+using Windows.Storage.Streams;
 using ZLogger;
 
 namespace UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
@@ -254,12 +259,32 @@ public partial class BriefCloudOnlineSongInfo : IBriefOnlineSongInfo
     }
 }
 
-public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDetailedOnlineSongInfo
+public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDetailedOnlineSongInfo, INotifyPropertyChanged
 {
+    private const int MaxCoverBytes = 12 * 1024 * 1024;
+    private static readonly HttpClient CoverHttpClient = new(new HttpClientHandler
+    {
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+        AllowAutoRedirect = true,
+    }) { Timeout = TimeSpan.FromSeconds(20) };
+
     public bool IsOnline { get; set; } = true;
     public string AlbumArtistsStr { get; set; } = "";
     public string ArtistAndAlbumStr { get; set; } = "";
-    public BitmapImage? Cover { get; set; }
+    private BitmapImage? _cover;
+    public BitmapImage? Cover
+    {
+        get => _cover;
+        set
+        {
+            if (ReferenceEquals(_cover, value)) return;
+            _cover = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Cover)));
+        }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    /// <summary>Successfully downloaded cover bytes used by the UI and SMTC for this song.</summary>
+    public byte[]? CoverBuffer { get; set; }
     public string? CoverPath { get; set; }
     public string ItemType { get; set; } = "";
     public string BitRate { get; set; } = "";
@@ -270,6 +295,37 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
 
     public static async Task<DetailedCloudOnlineSongInfo> CreateAsync(BriefCloudOnlineSongInfo info)
     {
+        // A completed cache entry is already a playable source. Do not require the
+        // provider (or artwork server) to be reachable before offline playback.
+        if (OnlinePlaybackCache.TryGetCachedPath(info, AudioQualityService.Level, out var cachedPath))
+        {
+            var cachedSong = new DetailedCloudOnlineSongInfo
+            {
+                SourceSlot = info.SourceSlot,
+                AggregatorSongId = info.AggregatorSongId,
+                AggregatorCoverUrl = info.AggregatorCoverUrl,
+                ID = info.ID,
+                Title = info.Title,
+                Album = info.Album,
+                AlbumID = info.AlbumID,
+                ArtistID = info.ArtistID,
+                ArtistsStr = info.ArtistsStr,
+                AlbumArtistsStr = info.ArtistsStr,
+                ArtistAndAlbumStr = IDetailedSongInfoBase.GetArtistAndAlbumStr(info.Album, info.ArtistsStr),
+                Duration = info.Duration,
+                DurationStr = info.DurationStr,
+                YearStr = info.YearStr,
+                GenreStr = info.GenreStr,
+                Path = cachedPath,
+                ItemType = System.IO.Path.GetExtension(cachedPath),
+                IsPlayAvailable = true,
+                IsOnline = true,
+            };
+            // Audio remains playable offline. Restore artwork from its independent
+            // stable-ID cache without making a network request on this fast path.
+            await LoadCoverAsync(cachedSong, allowNetwork: false);
+            return cachedSong;
+        }
         if (info.SourceSlot != 0)
         {
             return await CreateFromAggregatorAsync(info);
@@ -303,14 +359,13 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
         try
         {
             detailedInfo.Path = (string)songUrlResult["data"]![0]!["url"]!; // 临时链接可能过期, 所以重新获取
-            Task? coverTask = null;
             if (info.Album != IBriefSongInfoBase._unknownAlbum)
             {
                 detailedInfo.Album = info.Album;
                 detailedInfo.CoverPath = (string)albumResult["album"]!["picUrl"]!;
                 if (!string.IsNullOrEmpty(detailedInfo.CoverPath))
                 {
-                    coverTask = LoadCoverAsync(detailedInfo);
+                    _ = LoadCoverInBackgroundAsync(detailedInfo);
                 }
                 string[] albumArtists =
                 [
@@ -337,10 +392,6 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             detailedInfo.ItemType = $".{(string)songUrlResult["data"]![0]!["type"]!}";
             detailedInfo.BitRate = $"{((int)songUrlResult["data"]![0]!["br"]!) / 1000} kbps";
             detailedInfo.Lyric = (string)lyricResult["lrc"]!["lyric"]!;
-            if (coverTask is not null)
-            {
-                await coverTask;
-            }
             return detailedInfo;
         }
         catch (NullReferenceException)
@@ -421,7 +472,8 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             if (!string.IsNullOrWhiteSpace(coverUrl))
             {
                 detailedInfo.CoverPath = coverUrl;
-                await LoadCoverAsync(detailedInfo);
+                // Artwork is optional. Do not hold audio source creation on a slow cover host.
+                _ = LoadCoverInBackgroundAsync(detailedInfo);
             }
             detailedInfo.Lyric = "";
             return detailedInfo;
@@ -434,24 +486,93 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
         }
     }
 
-    private static async Task<bool> LoadCoverAsync(DetailedCloudOnlineSongInfo info)
+    private static async Task LoadCoverInBackgroundAsync(DetailedCloudOnlineSongInfo info)
+    {
+        if (!await LoadCoverAsync(info).ConfigureAwait(false)) return;
+        App.MainWindow?.DispatcherQueue.TryEnqueue(() => Data.MusicPlayer.RefreshCoverIfCurrent(info));
+    }
+
+    private static async Task<bool> LoadCoverAsync(
+        DetailedCloudOnlineSongInfo info,
+        bool allowNetwork = true
+    )
+    {
+        try
+        {
+            var cachedBytes = await OnlineCoverCache.TryGetAsync(info).ConfigureAwait(false);
+            if (cachedBytes is not null)
+            {
+                if (await DecodeAndSetCoverAsync(info, cachedBytes).ConfigureAwait(false)) return true;
+                OnlineCoverCache.Invalidate(info);
+            }
+            if (!allowNetwork
+                || !Uri.TryCreate(info.CoverPath, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                return false;
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var response = await CoverHttpClient.GetAsync(
+                uri,
+                HttpCompletionOption.ResponseHeadersRead,
+                timeout.Token
+            ).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode
+                || response.Content.Headers.ContentLength is > MaxCoverBytes)
+                return false;
+
+            await using var content = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var memory = new MemoryStream();
+            var chunk = new byte[64 * 1024];
+            while (true)
+            {
+                var read = await content.ReadAsync(chunk, timeout.Token).ConfigureAwait(false);
+                if (read == 0) break;
+                if (memory.Length + read > MaxCoverBytes) return false;
+                memory.Write(chunk, 0, read);
+            }
+            var bytes = memory.ToArray();
+            if (bytes.Length == 0) return false;
+            if (!await DecodeAndSetCoverAsync(info, bytes).ConfigureAwait(false)) return false;
+            await OnlineCoverCache.StoreAsync(info, bytes, timeout.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> DecodeAndSetCoverAsync(
+        DetailedCloudOnlineSongInfo info,
+        byte[] bytes
+    )
     {
         try
         {
             var dispatcher = App.MainWindow?.DispatcherQueue;
             if (dispatcher is null) return false;
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!dispatcher.TryEnqueue(() =>
+            if (!dispatcher.TryEnqueue(async () =>
             {
                 try
                 {
-                    var bitmap = new BitmapImage(new Uri(info.CoverPath!));
+                    using var imageStream = new InMemoryRandomAccessStream();
+                    await imageStream.WriteAsync(bytes.AsBuffer());
+                    imageStream.Seek(0);
+                    var bitmap = new BitmapImage();
+                    await bitmap.SetSourceAsync(imageStream);
+                    if (bitmap.PixelWidth == 0 || bitmap.PixelHeight == 0)
+                    {
+                        tcs.TrySetResult(false);
+                        return;
+                    }
+                    info.CoverBuffer = bytes;
                     info.Cover = bitmap;
-                    tcs.SetResult(true);
+                    tcs.TrySetResult(true);
                 }
-                catch (Exception ex)
+                catch
                 {
-                    tcs.SetException(ex);
+                    tcs.TrySetResult(false);
                 }
             })) return false;
             return await tcs.Task;

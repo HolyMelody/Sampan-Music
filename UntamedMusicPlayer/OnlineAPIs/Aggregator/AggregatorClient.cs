@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using UntamedMusicPlayer.Models;
@@ -323,6 +325,83 @@ public sealed class AggregatorClient
         string.IsNullOrWhiteSpace(coverArtId) ? string.Empty : BuildSubsonicUrl(baseUrl, userName, token,
             "rest/getCoverArt.view", $"id={Uri.EscapeDataString(coverArtId)}&size=300");
 
+    /// <summary>
+    /// Retrieve lyrics for the exact OpenSubsonic song instead of guessing by title.
+    /// An unsupported endpoint or an unsynchronized result leaves lyric matching to
+    /// the caller; it must not prevent audio playback.
+    /// </summary>
+    public async Task<string> GetLyricsBySongIdAsync(
+        string baseUrl, string userName, string token, string providerSongId,
+        CancellationToken cancellationToken = default)
+    {
+        const string prefix = "subsonic|";
+        if (!IsSubsonic(userName, token)
+            || !providerSongId.StartsWith(prefix, StringComparison.Ordinal)
+            || providerSongId.Length <= prefix.Length) return string.Empty;
+
+        try
+        {
+            var rawId = providerSongId[prefix.Length..];
+            var uri = new Uri(BuildSubsonicUrl(baseUrl, userName, token,
+                "rest/getLyricsBySongId.view", $"id={Uri.EscapeDataString(rawId)}"));
+            var json = await GetStringUriAsync(uri, "", cancellationToken);
+            if (string.IsNullOrWhiteSpace(json)) return string.Empty;
+            using var document = JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("subsonic-response", out var response)
+                || response.TryGetProperty("status", out var status) && status.GetString() != "ok"
+                || !response.TryGetProperty("lyricsList", out var list)
+                || !list.TryGetProperty("structuredLyrics", out var lyrics)) return string.Empty;
+
+            if (lyrics.ValueKind == JsonValueKind.Object) return StructuredLyricsToLrc(lyrics);
+            if (lyrics.ValueKind != JsonValueKind.Array) return string.Empty;
+            foreach (var candidate in lyrics.EnumerateArray())
+            {
+                var text = StructuredLyricsToLrc(candidate);
+                if (!string.IsNullOrWhiteSpace(text)) return text;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            // Authentication lives in the URL query: never include it in logs.
+            _logger.ZLogDebug($"读取 OpenSubsonic 歌词失败: reason={ex.GetType().Name}");
+        }
+        return string.Empty;
+    }
+
+    private static string StructuredLyricsToLrc(JsonElement lyrics)
+    {
+        if (lyrics.ValueKind != JsonValueKind.Object
+            || !lyrics.TryGetProperty("line", out var lines)
+            || lines.ValueKind != JsonValueKind.Array) return string.Empty;
+        if (lyrics.TryGetProperty("synced", out var synced) && synced.ValueKind == JsonValueKind.False)
+            return string.Empty;
+
+        var builder = new StringBuilder();
+        var offset = GetString(lyrics, "offset");
+        if (long.TryParse(offset, NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetMs) && offsetMs != 0)
+            builder.Append("[offset:").Append(offsetMs.ToString(CultureInfo.InvariantCulture)).AppendLine("]");
+        var count = 0;
+        foreach (var line in lines.EnumerateArray())
+        {
+            var start = GetString(line, "start");
+            var value = GetString(line, "value");
+            if (!double.TryParse(start, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds)
+                || !double.IsFinite(milliseconds) || milliseconds < 0 || milliseconds > TimeSpan.MaxValue.TotalMilliseconds
+                || string.IsNullOrWhiteSpace(value)) continue;
+            var wholeMilliseconds = (long)Math.Round(milliseconds);
+            var minutes = wholeMilliseconds / 60000;
+            var seconds = wholeMilliseconds / 1000 % 60;
+            var fraction = wholeMilliseconds % 1000;
+            builder.Append('[').Append(minutes.ToString("00", CultureInfo.InvariantCulture))
+                .Append(':').Append(seconds.ToString("00", CultureInfo.InvariantCulture))
+                .Append('.').Append(fraction.ToString("000", CultureInfo.InvariantCulture)).Append(']')
+                .AppendLine(value.Replace('\r', ' ').Replace('\n', ' '));
+            count++;
+        }
+        return count > 0 ? builder.ToString() : string.Empty;
+    }
+
     private static string BuildSubsonicUrl(
         string baseUrl,
         string userName,
@@ -455,7 +534,8 @@ public sealed class AggregatorClient
         }
     }
 
-    private static async Task<string?> GetStringUriAsync(Uri uri, string cookie)
+    private static async Task<string?> GetStringUriAsync(
+        Uri uri, string cookie, CancellationToken cancellationToken = default)
     {
         // 先走系统代理, 握手失败就直连再试一次, 两个都失败才算真失败
         foreach (var client in new[] { _http, _httpDirect, _httpDirect })
@@ -475,17 +555,21 @@ public sealed class AggregatorClient
                 {
                     request.Headers.TryAddWithoutValidation("Cookie", cookie.Trim());
                 }
-                using var response = await client.SendAsync(request);
+                using var response = await client.SendAsync(request, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
                     return null;
                 }
-                return await response.Content.ReadAsStringAsync();
+                return await response.Content.ReadAsStringAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                _logger.ZLogInformation(ex, $"请求音源失败: {uri}");
-                await Task.Delay(250);
+                _logger.ZLogInformation($"请求音源失败: {uri.Scheme}://{uri.Host}{uri.AbsolutePath}, reason={ex.GetType().Name}");
+                await Task.Delay(250, cancellationToken);
             }
         }
         return null;
@@ -667,20 +751,28 @@ public sealed class AggregatorClient
 
     private static TimeSpan GetDuration(JsonElement element)
     {
-        var raw = GetString(element, "duration", "interval", "dt", "time");
-        if (string.IsNullOrWhiteSpace(raw))
+        foreach (var field in new[] { "duration", "interval", "dt", "time" })
         {
-            return TimeSpan.Zero;
-        }
-        if (TimeSpan.TryParse(raw, out var parsed))
-        {
-            return parsed;
-        }
-        if (double.TryParse(raw, out var number) && number > 0)
-        {
-            return number > 1000
-                ? TimeSpan.FromMilliseconds(number)
-                : TimeSpan.FromSeconds(number);
+            var raw = GetString(element, field);
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            // TimeSpan.TryParse("240") means 240 days. Interpret numeric API
+            // durations before considering clock strings such as "04:00".
+            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                && double.IsFinite(number) && number > 0)
+            {
+                var seconds = field == "dt" || number >= 1000 ? number / 1000.0 : number;
+                if (seconds <= TimeSpan.MaxValue.TotalSeconds) return TimeSpan.FromSeconds(seconds);
+            }
+            var clock = raw.Split(':');
+            if (clock.Length == 2
+                && double.TryParse(clock[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
+                && double.TryParse(clock[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var remainder)
+                && double.IsFinite(minutes) && double.IsFinite(remainder)
+                && minutes >= 0 && remainder is >= 0 and < 60
+                && minutes * 60 + remainder <= TimeSpan.MaxValue.TotalSeconds)
+                return TimeSpan.FromSeconds(minutes * 60 + remainder);
+            if (clock.Length == 3 && TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var parsed)
+                && parsed > TimeSpan.Zero) return parsed;
         }
         return TimeSpan.Zero;
     }

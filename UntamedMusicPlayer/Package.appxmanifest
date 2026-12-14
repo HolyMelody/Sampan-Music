@@ -88,7 +88,7 @@
 
 				<com:Extension Category="windows.comServer">
 					<com:ComServer>
-						<com:ExeServer Executable="UntamedMusicPlayer.exe" Arguments="----AppNotificationActivated:" DisplayName="Toast activator">
+						<com:ExeServer Executable="SampanMusic.exe" Arguments="----AppNotificationActivated:" DisplayName="Sampan Music notifications">
 							<com:Class Id="a76c0e5a-b343-4b7b-9c1e-01a6a0f1fc39" DisplayName="Toast activator"/>
 						</com:ExeServer>
 					</com:ComServer>

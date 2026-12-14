@@ -717,6 +717,15 @@
   <data name="EqualizerDialog_NormalizationDescription.Text" xml:space="preserve">
     <value>Balance volume differences between local tracks</value>
   </data>
+  <data name="EqualizerDialog_PreampTitle.Text" xml:space="preserve">
+    <value>Preamp</value>
+  </data>
+  <data name="EqualizerDialog_AutoHeadroomTitle.Text" xml:space="preserve">
+    <value>Automatic headroom</value>
+  </data>
+  <data name="EqualizerDialog_AutoHeadroomDescription.Text" xml:space="preserve">
+    <value>Reduce preamp when boosting bands to help prevent digital clipping</value>
+  </data>
   <data name="EditSongInfoDialog.CloseButtonText" xml:space="preserve">
     <value>Cancel</value>
   </data>
@@ -1084,5 +1093,47 @@
   </data>
   <data name="Settings_LoudnessNormalizationToggle.AutomationProperties.Name" xml:space="preserve">
     <value>Enable loudness normalization</value>
+  </data>
+  <data name="Settings_OnlineCache.Header" xml:space="preserve">
+    <value>Online playback cache</value>
+  </data>
+  <data name="Settings_OnlineCache.Description" xml:space="preserve">
+    <value>Keep complete online tracks for later playback. This space is separate from downloads and your local music library.</value>
+  </data>
+  <data name="Settings_OnlineCacheRefresh.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Settings_OnlineCacheClear.Content" xml:space="preserve">
+    <value>Clear cache</value>
+  </data>
+  <data name="Settings_OnlineCacheAutomatic.Header" xml:space="preserve">
+    <value>Cache online tracks automatically</value>
+  </data>
+  <data name="Settings_OnlineCacheAutomatic.Description" xml:space="preserve">
+    <value>Turning this off keeps existing cache playable and stops new background downloads.</value>
+  </data>
+  <data name="Settings_OnlineCacheCapacity.Header" xml:space="preserve">
+    <value>Cache limit (MB)</value>
+  </data>
+  <data name="Settings_OnlineCacheCapacity.Description" xml:space="preserve">
+    <value>256–32768 MB. Least recently used entries are removed when the limit is reached.</value>
+  </data>
+  <data name="Settings_OnlineCacheUsage" xml:space="preserve">
+    <value>{size} used, {count} cached tracks, {pending} downloads in progress</value>
+  </data>
+  <data name="Settings_OnlineCacheClearTitle" xml:space="preserve">
+    <value>Clear online playback cache?</value>
+  </data>
+  <data name="Settings_OnlineCacheClearDescription" xml:space="preserve">
+    <value>This stops active cache downloads and removes online playback cache. Downloaded songs and your local music are not affected.</value>
+  </data>
+  <data name="Settings_OnlineCacheCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Settings_OnlineCacheUnavailable" xml:space="preserve">
+    <value>Some cache files could not be read.</value>
+  </data>
+  <data name="EqualizerDialog_EffectivePreampFormat" xml:space="preserve">
+    <value>Effective preamp {0:0.0} dB</value>
   </data>
 </root>

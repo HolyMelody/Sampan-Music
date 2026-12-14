@@ -153,6 +153,33 @@
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander x:Uid="Settings_OnlineCache"
+                                              HeaderIcon="{ui:FontIcon FontFamily={StaticResource UntamedFontFamily}, Glyph=&#xE753;}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Uid="Settings_OnlineCacheRefresh"
+                                    Click="{x:Bind ViewModel.RefreshOnlineCacheButton_Click}"
+                                    IsEnabled="{x:Bind ViewModel.IsCacheManagementEnabled, Mode=OneWay}"/>
+                            <Button x:Uid="Settings_OnlineCacheClear"
+                                    Click="{x:Bind ViewModel.ClearOnlineCacheButton_Click}"
+                                    IsEnabled="{x:Bind ViewModel.IsCacheManagementEnabled, Mode=OneWay}"/>
+                        </StackPanel>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard x:Uid="Settings_OnlineCacheAutomatic">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.IsOnlineCacheEnabled, Mode=TwoWay}"/>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard x:Uid="Settings_OnlineCacheCapacity">
+                                <NumberBox Width="160" Minimum="256" Maximum="32768"
+                                           SmallChange="256" LargeChange="1024"
+                                           SpinButtonPlacementMode="Compact"
+                                           Value="{x:Bind ViewModel.OnlineCacheCapacityMb, Mode=TwoWay}"/>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard ContentAlignment="Left">
+                                <TextBlock Text="{x:Bind ViewModel.OnlineCacheUsage, Mode=OneWay}"
+                                           TextWrapping="Wrap"/>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
                 </StackPanel>
 
                 <!--  播放  -->

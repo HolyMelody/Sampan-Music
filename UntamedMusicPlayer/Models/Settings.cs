@@ -8,7 +8,7 @@ using Windows.UI.Text;
 
 namespace UntamedMusicPlayer.Models;
 
-public static class Settings
+public static partial class Settings
 {
     private static readonly ILocalSettingsService _localSettingsService =
         App.GetService<ILocalSettingsService>();
@@ -463,6 +463,7 @@ public static class Settings
     {
         try
         {
+            await InitializeCacheSettingsAsync();
             NotFirstUsed = await _localSettingsService.ReadSettingAsync<bool>(nameof(NotFirstUsed));
             IsLoudnessNormalizationEnabled = await _localSettingsService.ReadSettingAsync<bool>(nameof(IsLoudnessNormalizationEnabled));
             var targetLufs = await _localSettingsService.ReadSettingAsync<double>(nameof(LoudnessTargetLufs));
@@ -560,6 +561,8 @@ public static class Settings
             EqualizerPreset = await _localSettingsService.ReadSettingAsync<int>(
                 nameof(EqualizerPreset)
             );
+            EqualizerPreampDb = await _localSettingsService.ReadSettingAsync<double>(nameof(EqualizerPreampDb));
+            EqualizerAutoHeadroom = await _localSettingsService.ReadSettingAsync<bool?>(nameof(EqualizerAutoHeadroom)) ?? true;
             IslandFocusDate = await _localSettingsService.ReadSettingAsync<string>(
                 nameof(IslandFocusDate)
             ) ?? "";

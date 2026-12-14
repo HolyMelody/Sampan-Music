@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Hosting;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Contracts.Services;
 using UntamedMusicPlayer.Models;
+using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
 using UntamedMusicPlayer.Playback;
 using Windows.UI;
 using ZLogger;
@@ -28,6 +29,9 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
     private CompositionLinearGradientBrush? _gradientBrush1;
     private CompositionLinearGradientBrush? _gradientBrush2;
     private bool _useFirstVisual = true;
+    private INotifyPropertyChanged? _observedSong;
+    private long _updateVersion;
+    private bool _isDisposed;
 
     public bool IsEnabled
     {
@@ -45,6 +49,7 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
             }
             else
             {
+                Interlocked.Increment(ref _updateVersion);
                 ClearBackground();
             }
         }
@@ -66,6 +71,7 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
 
         // 监听当前歌曲变化
         Data.PlayState.PropertyChanged += OnStateChanged;
+        ObserveCurrentSong();
         await UpdateBackgroundAsync();
     }
 
@@ -74,13 +80,14 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
     /// </summary>
     public async Task UpdateBackgroundAsync()
     {
-        if (!IsEnabled)
+        if (_isDisposed || !IsEnabled)
         {
             return;
         }
 
         if (Data.PlayState.CurrentSong is null)
         {
+            Interlocked.Increment(ref _updateVersion);
             ClearBackground();
             return;
         }
@@ -94,11 +101,15 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
     /// <param name="song">歌曲信息</param>
     public async Task UpdateBackgroundFromSongAsync(IDetailedSongInfoBase song)
     {
-        if (!IsEnabled || _compositor is null || _targetElement is null)
+        if (_isDisposed || !IsEnabled || _compositor is null || _targetElement is null)
         {
             return;
         }
 
+        var version = Interlocked.Increment(ref _updateVersion);
+        bool IsCurrent() => !_isDisposed && IsEnabled
+            && version == Volatile.Read(ref _updateVersion)
+            && ReferenceEquals(song, Data.PlayState.CurrentSong);
         try
         {
             List<Color> colors = [];
@@ -107,6 +118,12 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
             if (song is DetailedLocalSongInfo localSong && localSong.CoverBuffer is not null)
             {
                 colors = await colorExtractionService.ExtractColorsAsync(localSong.CoverBuffer);
+            }
+            else if (song is DetailedCloudOnlineSongInfo cloudSong)
+            {
+                // The shared loader owns network access and notifies us when decoded bytes arrive.
+                if (cloudSong.CoverBuffer is { Length: > 0 } coverBytes)
+                    colors = await colorExtractionService.ExtractColorsAsync(coverBytes);
             }
             else if (
                 song is IDetailedOnlineSongInfo onlineSong
@@ -118,21 +135,22 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
 
             if (colors.Count > 0)
             {
-                App.MainWindow!.DispatcherQueue.TryEnqueue(() =>
+                App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
                 {
+                    if (!IsCurrent()) return;
                     ApplyGradientBackground(colors);
                     BackgroundColorsChanged?.Invoke(colors);
                 });
             }
             else
             {
-                App.MainWindow!.DispatcherQueue.TryEnqueue(ClearBackground);
+                App.MainWindow?.DispatcherQueue.TryEnqueue(() => { if (IsCurrent()) ClearBackground(); });
             }
         }
         catch (Exception ex)
         {
             _logger.ZLogInformation(ex, $"更新动态背景失败");
-            App.MainWindow!.DispatcherQueue.TryEnqueue(ClearBackground);
+            App.MainWindow?.DispatcherQueue.TryEnqueue(() => { if (IsCurrent()) ClearBackground(); });
         }
     }
 
@@ -298,8 +316,23 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
     {
         if (e.PropertyName == nameof(SharedPlaybackState.CurrentSong))
         {
-            _ = Task.Run(UpdateBackgroundAsync);
+            ObserveCurrentSong();
+            _ = UpdateBackgroundAsync();
         }
+    }
+
+    private void ObserveCurrentSong()
+    {
+        if (_observedSong is not null) _observedSong.PropertyChanged -= OnSongPropertyChanged;
+        _observedSong = Data.PlayState.CurrentSong as INotifyPropertyChanged;
+        if (_observedSong is not null) _observedSong.PropertyChanged += OnSongPropertyChanged;
+    }
+
+    private void OnSongPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, Data.PlayState.CurrentSong)
+            && e.PropertyName == nameof(IDetailedSongInfoBase.Cover))
+            _ = UpdateBackgroundAsync();
     }
 
     private void OnTargetElementSizeChanged(object sender, SizeChangedEventArgs e)
@@ -408,6 +441,9 @@ public sealed partial class DynamicBackgroundService(IColorExtractionService col
     /// </summary>
     public void Dispose()
     {
+        _isDisposed = true;
+        Interlocked.Increment(ref _updateVersion);
+        if (_observedSong is not null) _observedSong.PropertyChanged -= OnSongPropertyChanged;
         Data.PlayState.PropertyChanged -= OnStateChanged;
         _targetElement?.SizeChanged -= OnTargetElementSizeChanged;
 

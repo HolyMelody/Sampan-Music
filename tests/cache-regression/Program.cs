@@ -193,6 +193,40 @@ try
     await Wait(() => Pending() == 0);
     var total = Directory.EnumerateFiles(root, "*.audio").Sum(x => new FileInfo(x).Length);
     Row("two-gib-lru-eviction", !File.Exists(old) && total <= 2L * 1024 * 1024 * 1024 && OnlinePlaybackCache.TryGetCachedPath(newest, 1, out _), new { oldRemoved = !File.Exists(old), totalBytes = total, configuredLimitBytes = 2L * 1024 * 1024 * 1024, sparseFixture = true });
+
+    OnlinePlaybackCache.Configure(false, 256L * 1024 * 1024);
+    var disabled = Song("disabled");
+    OnlinePlaybackCache.Prefetch(disabled, Url("/disabled"), 1);
+    await Task.Delay(100);
+    Row("disabled-fill-keeps-existing-hits", !counts.ContainsKey("/disabled")
+        && OnlinePlaybackCache.TryGetCachedPath(newest, 1, out _),
+        new { downloads = counts.GetValueOrDefault("/disabled"), existingHit = OnlinePlaybackCache.TryGetCachedPath(newest, 1, out _) });
+    var usage = await OnlinePlaybackCache.GetUsageAsync();
+    var files = Directory.EnumerateFiles(root).Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase)).ToArray();
+    Row("usage-matches-completed-files", usage.CompletedFiles == files.Length
+        && usage.CompletedBytes == files.Sum(file => new FileInfo(file).Length) && usage.PendingDownloads == 0,
+        new { usage.CompletedFiles, usage.CompletedBytes, usage.PendingDownloads });
+
+    OnlinePlaybackCache.Invalidate(newest, 2);
+    var correctQualityKept = OnlinePlaybackCache.TryGetCachedPath(newest, 1, out _);
+    OnlinePlaybackCache.Invalidate(newest, 1);
+    Row("invalidate-quality-isolated", correctQualityKept && !OnlinePlaybackCache.TryGetCachedPath(newest, 1, out _), new { correctQualityKept });
+    OnlinePlaybackCache.Configure(true, 256L * 1024 * 1024);
+    for (var index = 0; index < 4; index++)
+        OnlinePlaybackCache.Prefetch(Song("bounded-" + index), Url("/slow-bounded-" + index), 1);
+    await Wait(() => counts.Count(pair => pair.Key.StartsWith("/slow-bounded-")) >= 2);
+    await Task.Delay(100);
+    var activeRequests = counts.Count(pair => pair.Key.StartsWith("/slow-bounded-"));
+    Row("two-active-download-limit", activeRequests == 2 && Pending() == 4, new { activeRequests, pending = Pending() });
+    var cleared = await OnlinePlaybackCache.ClearAsync();
+    var clearStopped = await Wait(() => Pending() == 0, 2000);
+    var afterClear = await OnlinePlaybackCache.GetUsageAsync();
+    Row("clear-cancels-without-late-publish", clearStopped && afterClear.CompletedFiles == 0
+        && !Directory.EnumerateFiles(root, "*.part").Any(),
+        new { clearStopped, afterClear.CompletedFiles, downloadsAtClear = cleared.PendingDownloads });
+    OnlinePlaybackCache.Prefetch(Song("after-clear"), Url("/after-clear"), 1);
+    await Wait(() => Pending() == 0);
+    Row("download-recovers-after-clear", OnlinePlaybackCache.TryGetCachedPath(Song("after-clear"), 1, out _), new { requests = counts.GetValueOrDefault("/after-clear") });
 }
 finally
 {

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
+using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.Messages;
 using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.Services;
@@ -32,7 +33,7 @@ public sealed partial class EqualizerDialog
         ("古典", [1, 1, 2, 1, 1]),
     ];
 
-    private bool _isLoading;
+    private bool _isLoading = true;
     private bool _isDirty;
     private UIElement? _dialogRoot;
     private readonly PointerEventHandler _outsidePointerHandler;
@@ -89,10 +90,10 @@ public sealed partial class EqualizerDialog
     public EqualizerDialog()
     {
         _outsidePointerHandler = Outside_PointerPressed;
-        StrongReferenceMessenger.Default.Register(this);
         RequestedTheme = ThemeSelectorService.IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
         InitializeComponent();
         LoadFromSettings();
+        StrongReferenceMessenger.Default.Register(this);
     }
 
     private void LoadFromSettings()
@@ -104,6 +105,8 @@ public sealed partial class EqualizerDialog
         Band3.Value = bands[2];
         Band4.Value = bands[3];
         Band5.Value = bands[4];
+        PreampSlider.Value = Settings.EqualizerPreampDb;
+        AutoHeadroomSwitch.IsOn = Settings.EqualizerAutoHeadroom;
 
         foreach (var (name, _) in _presets)
         {
@@ -111,8 +114,7 @@ public sealed partial class EqualizerDialog
         }
         PresetBox.Items.Add("自定义");
         UpdateValues();
-        _isLoading = false;
-
+        UpdatePreampValue();
         var index = Math.Clamp(Settings.EqualizerPreset, 0, _presets.Length);
         var current = CurrentBands();
         // 存的预设和实际增益对不上时，老老实实显示"自定义"
@@ -121,6 +123,7 @@ public sealed partial class EqualizerDialog
             index = _presets.Length;
         }
         PresetBox.SelectedIndex = index;
+        _isLoading = false;
     }
 
     private double[] CurrentBands() =>
@@ -148,7 +151,31 @@ public sealed partial class EqualizerDialog
     }
 
     private static string Format(double value) =>
-        value > 0 ? $"+{value:0}" : $"{value:0}";
+        value > 0 ? $"+{value:0.0}" : $"{value:0.0}";
+
+    private void UpdatePreampValue()
+    {
+        PreampValue.Text = $"{PreampSlider.Value:0.0} dB";
+        var effective = IsEqualizerOn
+            ? Settings.GetEqualizerEffectivePreampDb(CurrentBands(), PreampSlider.Value, AutoHeadroomSwitch.IsOn)
+            : 0;
+        EffectivePreampValue.Text = string.Format(
+            "EqualizerDialog_EffectivePreampFormat".GetLocalized(), effective);
+    }
+
+    private void Preamp_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        Settings.EqualizerPreampDb = PreampSlider.Value;
+        Apply();
+    }
+
+    private void AutoHeadroom_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        Settings.EqualizerAutoHeadroom = AutoHeadroomSwitch.IsOn;
+        Apply();
+    }
 
     private void Band_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
@@ -208,7 +235,12 @@ public sealed partial class EqualizerDialog
         Band3.Value = 0;
         Band4.Value = 0;
         Band5.Value = 0;
+        PreampSlider.Value = 0;
+        AutoHeadroomSwitch.IsOn = true;
+        Settings.EqualizerPreampDb = 0;
+        Settings.EqualizerAutoHeadroom = true;
         UpdateValues();
+        UpdatePreampValue();
         PresetBox.SelectedIndex = 0;
         _isLoading = false;
         Settings.EqualizerPreset = 0;
@@ -216,11 +248,13 @@ public sealed partial class EqualizerDialog
     }
 
     /// <summary>
-    /// 写回设置并推到引擎。原生那边挂了锁，UI 线程直接调也安全
+    /// 写回设置，并在播放线程应用效果，避免 UI 等待原生开流。
     /// </summary>
     private void Apply()
     {
+        if (_isLoading) return;
         Settings.EqualizerBands = CurrentBands();
+        UpdatePreampValue();
         Data.MusicPlayer.RefreshEqualizer();
         _isDirty = false;
     }

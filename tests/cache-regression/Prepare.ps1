@@ -20,11 +20,18 @@ $briefMarker = 'public sealed class DetailedCloudOnlineSongInfo'
 $briefEnd = $songs.IndexOf($briefMarker, [StringComparison]::Ordinal)
 if ($briefEnd -lt 0) { throw 'Production song type changed; review the serialization test extraction.' }
 [IO.File]::WriteAllText((Join-Path $generated 'ProductionBriefSong.cs'),$songs.Substring(0,$briefEnd))
+$brief = Get-Content -LiteralPath (Join-Path $generated 'ProductionBriefSong.cs') -Raw
+$brief = $brief -replace '(?m)^using System\.Runtime\.InteropServices\.WindowsRuntime;\r?\n', ''
+$brief = $brief -replace '(?m)^using UntamedMusicPlayer\.Models;\r?\n', ''
+$brief = $brief -replace '(?m)^using Windows\.Storage\.Streams;\r?\n', ''
+[IO.File]::WriteAllText((Join-Path $generated 'ProductionBriefSong.cs'),$brief)
 $client = Get-Content -LiteralPath (Join-Path $repositoryRoot 'UntamedMusicPlayer/OnlineAPIs/Aggregator/AggregatorClient.cs') -Raw
 $urlStart = $client.IndexOf('    public static string GetSubsonicCoverUrl', [StringComparison]::Ordinal)
+$lyricsStart = $client.IndexOf('    public async Task<string> GetLyricsBySongIdAsync', [StringComparison]::Ordinal)
+$buildStart = $client.IndexOf('    private static string BuildSubsonicUrl', [StringComparison]::Ordinal)
 $urlEnd = $client.IndexOf('    private async Task<List<AggregatorSong>> SearchSubsonicAsync', [StringComparison]::Ordinal)
 $normalizeStart = $client.IndexOf('    private static Uri Normalize', [StringComparison]::Ordinal)
 $normalizeEnd = $client.IndexOf('    /// <summary>', $normalizeStart, [StringComparison]::Ordinal)
-if ($urlStart -lt 0 -or $urlEnd -le $urlStart -or $normalizeStart -lt 0 -or $normalizeEnd -le $normalizeStart) { throw 'Production cover URL methods changed; review extraction.' }
-$urlSource = "namespace UntamedMusicPlayer.OnlineAPIs.Aggregator;`npublic static class AggregatorClient`n{`n" + $client.Substring($urlStart,$urlEnd-$urlStart) + $client.Substring($normalizeStart,$normalizeEnd-$normalizeStart) + "`n}`n"
+if ($urlStart -lt 0 -or $lyricsStart -le $urlStart -or $buildStart -le $lyricsStart -or $urlEnd -le $buildStart -or $normalizeStart -lt 0 -or $normalizeEnd -le $normalizeStart) { throw 'Production cover URL methods changed; review extraction.' }
+$urlSource = "using System;`nnamespace UntamedMusicPlayer.OnlineAPIs.Aggregator;`npublic static class AggregatorClient`n{`n" + $client.Substring($urlStart,$lyricsStart-$urlStart) + $client.Substring($buildStart,$urlEnd-$buildStart) + $client.Substring($normalizeStart,$normalizeEnd-$normalizeStart) + "`n}`n"
 [IO.File]::WriteAllText((Join-Path $generated 'ProductionCoverUrls.cs'),$urlSource)
