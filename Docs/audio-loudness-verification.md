@@ -55,4 +55,4 @@ Representative raw measurements, with machine-local paths removed:
 
 ## ROLLBACK
 
-Loudness and gapless share the native audio engine source and were integrated in commit `PENDING`. Roll back the integrated audio commit with `git revert <audio-commit-hash>`, then rebuild native and managed outputs. Do not reset or replace the shared native file.
+Loudness and gapless share the native audio engine source and were integrated in commit `b035b7a45d6ef6ff4314c992462fd719449660eb`. Roll back the integrated audio commit with `git revert b035b7a45d6ef6ff4314c992462fd719449660eb`, then rebuild native and managed outputs. Do not reset or replace the shared native file.

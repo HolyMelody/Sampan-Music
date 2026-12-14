@@ -27,6 +27,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
 
     public void Receive(HavePlaylistMessage message)
     {
+        FavoritesNavItem.DataContext = Data.PlaylistLibrary.Favorites;
         PlaylistsNavItem.MenuItems.Clear();
         if (!message.HasPlaylist)
         {
@@ -34,6 +35,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
         }
         foreach (var playlist in Data.PlaylistLibrary.Playlists)
         {
+            if (playlist.IsFavorites) continue;
             var playlistItem = new NavigationViewItem
             {
                 Content = playlist.Name,
@@ -162,6 +164,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
             navItem.MenuItems.Clear();
             foreach (var playlist in Data.PlaylistLibrary.Playlists)
             {
+                if (playlist.IsFavorites) continue;
                 var playlistItem = new NavigationViewItem
                 {
                     Content = playlist.Name,
@@ -171,6 +174,14 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
                 ToolTipService.SetToolTip(playlistItem, playlist.Name);
                 navItem.MenuItems.Add(playlistItem);
             }
+        }
+    }
+
+    private void FavoritesNavItem_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is NavigationViewItem item)
+        {
+            item.DataContext = Data.PlaylistLibrary.Favorites;
         }
     }
 

@@ -1,0 +1,187 @@
+{
+  "utc": "2026-12-14T06:36:48.2905472+00:00",
+  "sourceIsolation": "Only Root declaration replaced; all cache logic copied unchanged from production source.",
+  "rows": [
+    {
+      "test": "production-memorypack-persistent-song-roundtrip",
+      "pass": true,
+      "detail": {
+        "fakeCredentialNegativeControlDetected": true,
+        "durableContainsCredential": false,
+        "SourceSlot": 4,
+        "AggregatorSongId": "subsonic|stable-song-17",
+        "coverReference": "subsonic-cover:opaque-cover-42",
+        "pathEmpty": true,
+        "bytes": 157
+      }
+    },
+    {
+      "test": "hostile-cover-id-does-not-persist-query-secret",
+      "pass": true,
+      "detail": {
+        "coverReferenceOmitted": true,
+        "songIdentityPreserved": true,
+        "pathEmpty": true
+      }
+    },
+    {
+      "test": "forged-opaque-reference-revalidated",
+      "pass": true,
+      "detail": {
+        "unsafeReferenceOmitted": true,
+        "songIdentityPreserved": true
+      }
+    },
+    {
+      "test": "production-cover-url-current-credentials",
+      "pass": true,
+      "detail": {
+        "currentCredentialUsed": true,
+        "oldCredentialAbsent": true,
+        "opaqueCoverRestored": true
+      }
+    },
+    {
+      "test": "complete-concurrent-dedup-and-bass-decode-open",
+      "pass": true,
+      "detail": {
+        "requests": 1,
+        "complete": true,
+        "hit": true,
+        "extension": ".wav",
+        "bassInitialized": true,
+        "bassLoadsCacheHit": true,
+        "bytes": 96044,
+        "noPlayback": true
+      }
+    },
+    {
+      "test": "duplicate-extension-cleanup",
+      "pass": true,
+      "detail": {
+        "selectedExtension": ".wav",
+        "staleDuplicateRemoved": true
+      }
+    },
+    {
+      "test": "same-id-new-url-hit",
+      "pass": true,
+      "detail": {
+        "pathStable": true,
+        "newNetworkRequests": 0
+      }
+    },
+    {
+      "test": "quality-isolation",
+      "pass": true,
+      "detail": {
+        "requestedQuality": 2
+      }
+    },
+    {
+      "test": "content-type-extension-mpeg",
+      "pass": true,
+      "detail": {
+        "expectedExtension": ".mp3",
+        "actualExtension": ".mp3"
+      }
+    },
+    {
+      "test": "content-type-extension-flac",
+      "pass": true,
+      "detail": {
+        "expectedExtension": ".flac",
+        "actualExtension": ".flac"
+      }
+    },
+    {
+      "test": "content-type-extension-ogg",
+      "pass": true,
+      "detail": {
+        "expectedExtension": ".ogg",
+        "actualExtension": ".ogg"
+      }
+    },
+    {
+      "test": "content-type-extension-aac",
+      "pass": true,
+      "detail": {
+        "expectedExtension": ".aac",
+        "actualExtension": ".aac"
+      }
+    },
+    {
+      "test": "content-type-extension-octet",
+      "pass": true,
+      "detail": {
+        "expectedExtension": ".audio",
+        "actualExtension": ".audio"
+      }
+    },
+    {
+      "test": "error-not-cached",
+      "pass": true,
+      "detail": {
+        "requests": 1,
+        "partialFiles": 0
+      }
+    },
+    {
+      "test": "html-not-cached",
+      "pass": true,
+      "detail": {
+        "requests": 1,
+        "partialFiles": 0
+      }
+    },
+    {
+      "test": "truncated-not-cached",
+      "pass": true,
+      "detail": {
+        "requests": 1,
+        "partialFiles": 0
+      }
+    },
+    {
+      "test": "partial-not-cached",
+      "pass": true,
+      "detail": {
+        "requests": 1,
+        "partialFiles": 0
+      }
+    },
+    {
+      "test": "cancel-slow-incomplete",
+      "pass": true,
+      "detail": {
+        "stopped": true,
+        "cancelMilliseconds": 11.1694,
+        "partialFiles": 0
+      }
+    },
+    {
+      "test": "failure-and-cancel-recovery",
+      "pass": true,
+      "detail": {
+        "requests": 1
+      }
+    },
+    {
+      "test": "missing-identity-skipped",
+      "pass": true,
+      "detail": {
+        "requests": 0
+      }
+    },
+    {
+      "test": "two-gib-lru-eviction",
+      "pass": true,
+      "detail": {
+        "oldRemoved": true,
+        "totalBytes": 480220,
+        "configuredLimitBytes": 2147483648,
+        "sparseFixture": true
+      }
+    }
+  ]
+}

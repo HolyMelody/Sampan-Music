@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Content Include="../../UntamedMusicPlayer/Libraries/x64/bass.dll" Link="bass.dll" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="MemoryPack" Version="1.21.4" />
+    <Compile Include="obj/production/*.cs" />
+  </ItemGroup>
+  <Target Name="PrepareProductionSource" BeforeTargets="CoreCompile">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/Prepare.ps1&quot;" />
+    <ItemGroup><Compile Include="obj/production/*.cs" Exclude="@(Compile)" /></ItemGroup>
+  </Target>
+</Project>

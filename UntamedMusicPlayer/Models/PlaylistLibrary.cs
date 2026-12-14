@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.Messages;
+using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
 using ZLinq;
 
 namespace UntamedMusicPlayer.Models;
@@ -34,6 +35,7 @@ public sealed partial class PlaylistLibrary : ObservableRecipient
     public const string FavoritesName = "我喜欢的音乐";
 
     private PlaylistInfo? _favorites;
+    private readonly SemaphoreSlim _favoritesMutation = new(1, 1);
 
     /// <summary>
     /// "我喜欢的音乐"。第一次用之前先确保它存在并排在第一位
@@ -75,6 +77,22 @@ public sealed partial class PlaylistLibrary : ObservableRecipient
     /// </summary>
     public static bool IsSameSong(IBriefSongInfoBase a, IBriefSongInfoBase b)
     {
+        if (a is BriefCloudOnlineSongInfo onlineA && b is BriefCloudOnlineSongInfo onlineB)
+        {
+            if (onlineA.SourceSlot != onlineB.SourceSlot)
+            {
+                return false;
+            }
+            return onlineA.SourceSlot == 0
+                ? onlineA.ID != 0 && onlineA.ID == onlineB.ID
+                : !string.IsNullOrWhiteSpace(onlineA.AggregatorSongId)
+                    && string.Equals(onlineA.AggregatorSongId, onlineB.AggregatorSongId, StringComparison.Ordinal);
+        }
+        if (a is BriefCloudOnlineSongInfo || b is BriefCloudOnlineSongInfo)
+        {
+            return false;
+        }
+
         if (
             !string.IsNullOrWhiteSpace(a.Path)
             && string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase)
@@ -109,24 +127,29 @@ public sealed partial class PlaylistLibrary : ObservableRecipient
     /// </summary>
     public async Task<bool> ToggleFavoriteAsync(IBriefSongInfoBase song)
     {
-        var favorites = Favorites;
-        var existing = favorites
-            .SongList.AsValueEnumerable()
-            .FirstOrDefault(t => IsSameSong(t.Song, song));
-        if (existing is not null)
+        await _favoritesMutation.WaitAsync();
+        try
         {
-            await favorites.Delete(existing);
+            var favorites = Favorites;
+            var existing = favorites
+                .SongList.AsValueEnumerable()
+                .FirstOrDefault(t => IsSameSong(t.Song, song));
+            if (existing is not null)
+            {
+                await favorites.Delete(existing);
+                Messenger.Send(new PlaylistChangeMessage(favorites));
+                _ = FileManager.SavePlaylistDataAsync(Playlists);
+                FavoriteChanged?.Invoke();
+                return false;
+            }
+            await favorites.Add(song);
+            Messenger.Send(new HavePlaylistMessage(Playlists.Count > 0));
             Messenger.Send(new PlaylistChangeMessage(favorites));
             _ = FileManager.SavePlaylistDataAsync(Playlists);
             FavoriteChanged?.Invoke();
-            return false;
+            return true;
         }
-        await favorites.Add(song);
-        Messenger.Send(new HavePlaylistMessage(Playlists.Count > 0));
-        Messenger.Send(new PlaylistChangeMessage(favorites));
-        _ = FileManager.SavePlaylistDataAsync(Playlists);
-        FavoriteChanged?.Invoke();
-        return true;
+        finally { _favoritesMutation.Release(); }
     }
 
     #endregion

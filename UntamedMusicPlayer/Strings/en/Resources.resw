@@ -130,7 +130,10 @@
     <value>Play queue</value>
   </data>
   <data name="Shell_PlayLists.Content" xml:space="preserve">
-    <value>Playlists</value>
+    <value>My playlists</value>
+  </data>
+  <data name="Shell_Favorites.Content" xml:space="preserve">
+    <value>Favorites</value>
   </data>
   <data name="Settings_Personalization.Text" xml:space="preserve">
     <value>Personalization</value>
@@ -253,7 +256,7 @@
     <value>Skip forward 30 seconds</value>
   </data>
   <data name="Shell_PlayLists1.Text" xml:space="preserve">
-    <value>Playlists</value>
+    <value>My playlists</value>
   </data>
   <data name="Shell_PlayQueue1.Text" xml:space="preserve">
     <value>Play queue</value>
@@ -708,6 +711,12 @@
   <data name="EqualizerDialog.CloseButtonText" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="EqualizerDialog_NormalizationTitle.Text" xml:space="preserve">
+    <value>Loudness normalization</value>
+  </data>
+  <data name="EqualizerDialog_NormalizationDescription.Text" xml:space="preserve">
+    <value>Balance volume differences between local tracks</value>
+  </data>
   <data name="EditSongInfoDialog.CloseButtonText" xml:space="preserve">
     <value>Cancel</value>
   </data>
@@ -1066,5 +1075,14 @@
     <value>Online search (Ctrl+E)</value>
   </data>  <data name="Search_Poem.Text" xml:space="preserve">
     <value>Carrying me across rivers and mountains</value>
+  </data>
+  <data name="Settings_LoudnessNormalization.Header" xml:space="preserve">
+    <value>Loudness normalization</value>
+  </data>
+  <data name="Settings_LoudnessNormalization.Description" xml:space="preserve">
+    <value>Adjust scanned local tracks to -18 LUFS using EBU R128 while keeping your volume setting.</value>
+  </data>
+  <data name="Settings_LoudnessNormalizationToggle.AutomationProperties.Name" xml:space="preserve">
+    <value>Enable loudness normalization</value>
   </data>
 </root>

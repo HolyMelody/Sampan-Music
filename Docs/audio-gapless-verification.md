@@ -1,6 +1,6 @@
 # Batch B: queued playback and measured boundary continuity
 
-Date: 2026-12-14, Asia/Shanghai. Gapless and loudness share one native engine source and were integrated in commit `PENDING`.
+Date: 2026-12-14, Asia/Shanghai. Gapless and loudness share one native engine source and were integrated in commit `b035b7a45d6ef6ff4314c992462fd719449660eb`.
 
 ## MODIFIED
 
@@ -93,4 +93,4 @@ Remaining static risk: if the queue entry for a transition is removed after the 
 
 ## ROLLBACK
 
-Gapless and normalization share the same native engine file, so they were committed together as `PENDING`. Roll back that integrated audio commit with `git revert <audio-commit-hash>`, then rebuild managed and native outputs. Do not reset or replace the shared native file. Raw external recordings require no product rollback.
+Gapless and normalization share the same native engine file, so they were committed together as `PENDING`. Roll back that integrated audio commit with `git revert b035b7a45d6ef6ff4314c992462fd719449660eb`, then rebuild managed and native outputs. Do not reset or replace the shared native file. Raw external recordings require no product rollback.

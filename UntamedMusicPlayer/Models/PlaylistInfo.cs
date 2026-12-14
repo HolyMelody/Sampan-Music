@@ -3,6 +3,7 @@ using MemoryPack;
 using Microsoft.Extensions.Logging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Helpers;
+using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
 using UntamedMusicPlayer.Services;
 using Windows.Storage;
 using ZLinq;
@@ -50,8 +51,11 @@ public sealed partial class PlaylistInfo
     {
         foreach (var song in songs)
         {
-            var coverPathIndex = IsCoverEdited ? -1 : await TryAddCoverPath(song);
-            var indexedSong = new IndexedPlaylistSong(SongList.Count, song, coverPathIndex);
+            var persistentSong = song is BriefCloudOnlineSongInfo onlineSong
+                ? onlineSong.CreatePersistentCopy()
+                : song;
+            var coverPathIndex = IsCoverEdited ? -1 : await TryAddCoverPath(persistentSong);
+            var indexedSong = new IndexedPlaylistSong(SongList.Count, persistentSong, coverPathIndex);
             SongList.Add(indexedSong);
         }
         TotalSongNumStr = GetTotalSongNumStr(SongList.Count);
@@ -65,6 +69,7 @@ public sealed partial class PlaylistInfo
         ModifiedDate = info.ModifiedDate;
         SongList = info.SongList;
         IsCoverEdited = info.IsCoverEdited;
+        IsFavorites = info.IsFavorites;
         CoverPaths = info.CoverPaths;
     }
 
@@ -84,6 +89,10 @@ public sealed partial class PlaylistInfo
     /// </summary>
     public async Task Add(IBriefSongInfoBase song)
     {
+        if (song is BriefCloudOnlineSongInfo onlineSong)
+        {
+            song = onlineSong.CreatePersistentCopy();
+        }
         var coverPathIndex = IsCoverEdited ? -1 : await TryAddCoverPath(song);
         var indexedSong = new IndexedPlaylistSong(SongList.Count, song, coverPathIndex);
         SongList.Add(indexedSong);
@@ -98,8 +107,11 @@ public sealed partial class PlaylistInfo
     {
         foreach (var song in songs)
         {
-            var coverPathIndex = IsCoverEdited ? -1 : await TryAddCoverPath(song);
-            var indexedSong = new IndexedPlaylistSong(SongList.Count, song, coverPathIndex);
+            var persistentSong = song is BriefCloudOnlineSongInfo onlineSong
+                ? onlineSong.CreatePersistentCopy()
+                : song;
+            var coverPathIndex = IsCoverEdited ? -1 : await TryAddCoverPath(persistentSong);
+            var indexedSong = new IndexedPlaylistSong(SongList.Count, persistentSong, coverPathIndex);
             SongList.Add(indexedSong);
         }
         TotalSongNumStr = GetTotalSongNumStr(SongList.Count);
@@ -208,6 +220,9 @@ public sealed partial class PlaylistInfo
     /// <returns></returns>
     private async Task<int> TryAddCoverPath(IBriefSongInfoBase song)
     {
+        // User-source cover URLs can contain credentials. Playlist data must not retain them,
+        // and adding a favorite must not resolve an online stream just to obtain its artwork.
+        if (song is IBriefOnlineSongInfo) return -1;
         if (CoverPaths.Count >= 4)
         {
             return -1;
@@ -236,6 +251,7 @@ public sealed partial class PlaylistInfo
             // 如果这首歌还没有封面路径索引，尝试添加它的封面
             if (indexedSong.CoverPathIndex == -1)
             {
+                if (indexedSong.Song is IBriefOnlineSongInfo) continue;
                 var coverPath = await IBriefSongInfoBase.GetCoverPathAsync(indexedSong.Song);
                 if (!string.IsNullOrWhiteSpace(coverPath))
                 {

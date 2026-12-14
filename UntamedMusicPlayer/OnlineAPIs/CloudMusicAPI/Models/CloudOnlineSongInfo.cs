@@ -67,6 +67,54 @@ public partial class BriefCloudOnlineSongInfo : IBriefOnlineSongInfo
     }
 
     /// <summary>
+    /// Create a durable playlist/favorites copy. Online stream URLs may be signed and expire;
+    /// keep the provider identity and resolve a fresh URL when the user plays the saved item.
+    /// </summary>
+    public BriefCloudOnlineSongInfo CreatePersistentCopy() => new()
+    {
+        IsPlayAvailable = IsPlayAvailable,
+        Path = string.Empty,
+        Title = Title,
+        ID = ID,
+        Album = Album,
+        AlbumID = AlbumID,
+        ArtistsStr = ArtistsStr,
+        ArtistID = ArtistID,
+        Duration = Duration,
+        DurationStr = DurationStr,
+        YearStr = YearStr,
+        GenreStr = GenreStr,
+        SourceSlot = SourceSlot,
+        AggregatorSongId = AggregatorSongId,
+        // Only the opaque Subsonic cover-art id is durable. Never retain the signed URL.
+        AggregatorCoverUrl = GetPersistentCoverReference(),
+    };
+
+    private string GetPersistentCoverReference()
+    {
+        const string prefix = "subsonic-cover:";
+        if (SourceSlot == 0 || !AggregatorSongId.StartsWith("subsonic|", StringComparison.Ordinal)) return string.Empty;
+        if (AggregatorCoverUrl.StartsWith(prefix, StringComparison.Ordinal))
+            return IsSafeOpaqueCoverId(AggregatorCoverUrl[prefix.Length..]) ? AggregatorCoverUrl : string.Empty;
+        if (!Uri.TryCreate(AggregatorCoverUrl, UriKind.Absolute, out var uri)
+            || !uri.AbsolutePath.EndsWith("/rest/getCoverArt.view", StringComparison.OrdinalIgnoreCase)) return string.Empty;
+        foreach (var part in uri.Query.TrimStart('?').Split('&'))
+        {
+            var pair = part.Split('=', 2);
+            if (pair.Length == 2 && pair[0] == "id")
+            {
+                var coverId = Uri.UnescapeDataString(pair[1]);
+                return IsSafeOpaqueCoverId(coverId) ? prefix + coverId : string.Empty;
+            }
+        }
+        return string.Empty;
+    }
+
+    private static bool IsSafeOpaqueCoverId(string value) =>
+        value.Length is > 0 and <= 512
+        && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '~' or ':' or '-');
+
+    /// <summary>
     /// 聚合音源的 id 多为字符串, 这里转成稳定的长整数用于去重
     /// </summary>
     public static long ParseId(string? rawId)
@@ -340,19 +388,26 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             await slots.EnsureLoadedAsync();
             var config = slots.Get(info.SourceSlot);
             var client = App.GetService<AggregatorClient>();
-            var url = string.IsNullOrWhiteSpace(info.Path)
-                ? await client.GetPlayUrlAsync(
-                    config.BaseUrl,
-                    config.Cookie,
-                    info.AggregatorSongId,
-                    info.Title,
-                    info.ArtistsStr,
-                    info.Album,
-                    info.AggregatorCoverUrl,
-                    config.UserName,
-                    config.Token
-                )
-                : info.Path;
+            const string coverPrefix = "subsonic-cover:";
+            var coverUrl = info.AggregatorCoverUrl.StartsWith(coverPrefix, StringComparison.Ordinal)
+                ? AggregatorClient.GetSubsonicCoverUrl(config.BaseUrl, config.UserName, config.Token,
+                    info.AggregatorCoverUrl[coverPrefix.Length..])
+                : info.AggregatorCoverUrl;
+            detailedInfo.AggregatorCoverUrl = coverUrl;
+            // A playlist stores the stable provider identity alongside display metadata. The
+            // URL in Path is a short-lived playback link and may have expired since the song
+            // was favorited, so always resolve a fresh URL when materializing an online song.
+            var url = await client.GetPlayUrlAsync(
+                config.BaseUrl,
+                config.Cookie,
+                info.AggregatorSongId,
+                info.Title,
+                info.ArtistsStr,
+                info.Album,
+                coverUrl,
+                config.UserName,
+                config.Token
+            );
             if (string.IsNullOrWhiteSpace(url))
             {
                 detailedInfo.IsPlayAvailable = false;
@@ -363,9 +418,9 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             detailedInfo.IsPlayAvailable = true;
             var extension = System.IO.Path.GetExtension(url.Split('?')[0]);
             detailedInfo.ItemType = string.IsNullOrWhiteSpace(extension) ? "" : extension;
-            if (!string.IsNullOrWhiteSpace(info.AggregatorCoverUrl))
+            if (!string.IsNullOrWhiteSpace(coverUrl))
             {
-                detailedInfo.CoverPath = info.AggregatorCoverUrl;
+                detailedInfo.CoverPath = coverUrl;
                 await LoadCoverAsync(detailedInfo);
             }
             detailedInfo.Lyric = "";
@@ -383,8 +438,10 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
     {
         try
         {
-            var tcs = new TaskCompletionSource<bool>();
-            App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+            var dispatcher = App.MainWindow?.DispatcherQueue;
+            if (dispatcher is null) return false;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!dispatcher.TryEnqueue(() =>
             {
                 try
                 {
@@ -396,7 +453,7 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
                 {
                     tcs.SetException(ex);
                 }
-            });
+            })) return false;
             return await tcs.Task;
         }
         catch

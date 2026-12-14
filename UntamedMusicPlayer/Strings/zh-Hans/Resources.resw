@@ -130,7 +130,10 @@
     <value>播放队列</value>
   </data>
   <data name="Shell_PlayLists.Content" xml:space="preserve">
-    <value>播放列表</value>
+    <value>我的歌单</value>
+  </data>
+  <data name="Shell_Favorites.Content" xml:space="preserve">
+    <value>我喜欢</value>
   </data>
   <data name="Settings_Personalization.Text" xml:space="preserve">
     <value>个性化</value>
@@ -253,7 +256,7 @@
     <value>快进30秒</value>
   </data>
   <data name="Shell_PlayLists1.Text" xml:space="preserve">
-    <value>播放列表</value>
+    <value>我的歌单</value>
   </data>
   <data name="Shell_PlayQueue1.Text" xml:space="preserve">
     <value>播放队列</value>
@@ -708,6 +711,12 @@
   <data name="EqualizerDialog.CloseButtonText" xml:space="preserve">
     <value>关闭</value>
   </data>
+  <data name="EqualizerDialog_NormalizationTitle.Text" xml:space="preserve">
+    <value>响度归一化</value>
+  </data>
+  <data name="EqualizerDialog_NormalizationDescription.Text" xml:space="preserve">
+    <value>平衡本机歌曲间的音量差异</value>
+  </data>
   <data name="EditSongInfoDialog.CloseButtonText" xml:space="preserve">
     <value>取消</value>
   </data>
@@ -1066,5 +1075,14 @@
     <value>在线搜索 (Ctrl+E)</value>
   </data>  <data name="Search_Poem.Text" xml:space="preserve">
     <value>载着我到山河间穿行</value>
+  </data>
+  <data name="Settings_LoudnessNormalization.Header" xml:space="preserve">
+    <value>响度归一</value>
+  </data>
+  <data name="Settings_LoudnessNormalization.Description" xml:space="preserve">
+    <value>按 EBU R128 调整已扫描本地歌曲的响度，目标为 -18 LUFS；保留用户音量设置。</value>
+  </data>
+  <data name="Settings_LoudnessNormalizationToggle.AutomationProperties.Name" xml:space="preserve">
+    <value>启用响度归一</value>
   </data>
 </root>

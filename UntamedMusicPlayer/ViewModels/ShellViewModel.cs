@@ -71,24 +71,30 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         else if (CurrentPage is nameof(PlayListsPage))
         {
-            SelectedItem = navView.MenuItems[4];
+            SelectedItem = navView.MenuItems
+                .OfType<NavigationViewItem>()
+                .FirstOrDefault(item => $"{item.Tag}" == nameof(PlayListsPage));
         }
         else if (CurrentPage is nameof(PlayListDetailPage))
         {
-            var playlistsNavItem = navView.MenuItems[4] as NavigationViewItem;
-            var playlistSubItem = playlistsNavItem!
-                .MenuItems.AsValueEnumerable()
-                .Cast<NavigationViewItem>()
-                .FirstOrDefault(item =>
-                    item.DataContext is PlaylistInfo playlist && playlist == PrevPlaylistInfo
-                );
-            if (playlistSubItem is not null)
+            if (PrevPlaylistInfo?.IsFavorites == true)
             {
-                SelectedItem = playlistSubItem;
+                SelectedItem = navView.MenuItems
+                    .OfType<NavigationViewItem>()
+                    .FirstOrDefault(item => item.DataContext is PlaylistInfo playlist && playlist.IsFavorites);
             }
             else
             {
-                SelectedItem = playlistsNavItem;
+                var playlistsNavItem = navView.MenuItems
+                    .OfType<NavigationViewItem>()
+                    .FirstOrDefault(item => $"{item.Tag}" == nameof(PlayListsPage));
+                var playlistSubItem = playlistsNavItem?
+                    .MenuItems.AsValueEnumerable()
+                    .Cast<NavigationViewItem>()
+                    .FirstOrDefault(item =>
+                        item.DataContext is PlaylistInfo playlist && playlist == PrevPlaylistInfo
+                    );
+                SelectedItem = playlistSubItem ?? playlistsNavItem;
             }
         }
         else if (CurrentPage is nameof(SourceSettingsPage))

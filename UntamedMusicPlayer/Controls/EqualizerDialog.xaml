@@ -1,8 +1,10 @@
 <ContentDialog x:Class="UntamedMusicPlayer.Controls.EqualizerDialog"
+               x:Uid="EqualizerDialog"
                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:local="using:UntamedMusicPlayer.Controls"
-               CloseButtonClick="CloseButtonClick"
+               Opened="Dialog_Opened"
+               Closed="Dialog_Closed"
                Style="{StaticResource NormalContentDialogStyle}">
 
     <ContentDialog.Resources>
@@ -32,6 +34,24 @@
             <ToggleSwitch x:Name="PowerSwitch"
                           HorizontalAlignment="Right"
                           IsOn="{x:Bind IsEqualizerOn, Mode=TwoWay}"
+                          OffContent="关"
+                          OnContent="开"
+                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
+        </Grid>
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Uid="EqualizerDialog_NormalizationTitle" FontSize="13"/>
+                <TextBlock x:Uid="EqualizerDialog_NormalizationDescription"
+                           FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1"
+                          IsOn="{x:Bind IsNormalizationOn, Mode=TwoWay}"
                           OffContent="关"
                           OnContent="开"
                           Style="{StaticResource ReverseToggleSwitchStyle}"/>

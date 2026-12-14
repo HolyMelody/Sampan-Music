@@ -319,6 +319,10 @@ public sealed class AggregatorClient
         return !string.IsNullOrWhiteSpace(userName) && !string.IsNullOrWhiteSpace(token);
     }
 
+    public static string GetSubsonicCoverUrl(string baseUrl, string userName, string token, string coverArtId) =>
+        string.IsNullOrWhiteSpace(coverArtId) ? string.Empty : BuildSubsonicUrl(baseUrl, userName, token,
+            "rest/getCoverArt.view", $"id={Uri.EscapeDataString(coverArtId)}&size=300");
+
     private static string BuildSubsonicUrl(
         string baseUrl,
         string userName,

@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
 using UntamedMusicPlayer.Messages;
 using UntamedMusicPlayer.Models;
 using UntamedMusicPlayer.Services;
@@ -32,7 +34,33 @@ public sealed partial class EqualizerDialog
 
     private bool _isLoading;
     private bool _isDirty;
+    private UIElement? _dialogRoot;
+    private readonly PointerEventHandler _outsidePointerHandler;
 
+    private void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        _dialogRoot = XamlRoot?.Content as UIElement;
+        _dialogRoot?.AddHandler(PointerPressedEvent, _outsidePointerHandler, true);
+    }
+
+    private void Outside_PointerPressed(object sender, PointerRoutedEventArgs args)
+    {
+        try
+        {
+            if (_dialogRoot is null) return;
+            var bounds = TransformToVisual(_dialogRoot).TransformBounds(new Rect(0, 0, ActualWidth, ActualHeight));
+            if (!bounds.Contains(args.GetCurrentPoint(_dialogRoot).Position)) Hide();
+        }
+        catch (InvalidOperationException) { }
+    }
+
+    private void Dialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    {
+        _dialogRoot?.RemoveHandler(PointerPressedEvent, _outsidePointerHandler);
+        _dialogRoot = null;
+        StrongReferenceMessenger.Default.Unregister<ThemeChangeMessage>(this);
+        if (_isDirty) Apply();
+    }
     public bool IsEqualizerOn
     {
         get;
@@ -45,6 +73,12 @@ public sealed partial class EqualizerDialog
         }
     } = Settings.IsEqualizerOn;
 
+    public bool IsNormalizationOn
+    {
+        get => Settings.IsLoudnessNormalizationEnabled;
+        set => Settings.IsLoudnessNormalizationEnabled = value;
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged(string propertyName)
@@ -54,6 +88,7 @@ public sealed partial class EqualizerDialog
 
     public EqualizerDialog()
     {
+        _outsidePointerHandler = Outside_PointerPressed;
         StrongReferenceMessenger.Default.Register(this);
         RequestedTheme = ThemeSelectorService.IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
         InitializeComponent();
@@ -195,12 +230,4 @@ public sealed partial class EqualizerDialog
         RequestedTheme = message.IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
     }
 
-    private new void CloseButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        StrongReferenceMessenger.Default.Unregister<ThemeChangeMessage>(this);
-        if (_isDirty)
-        {
-            Apply();
-        }
-    }
 }

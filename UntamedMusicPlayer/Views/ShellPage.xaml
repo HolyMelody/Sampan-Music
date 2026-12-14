@@ -75,6 +75,12 @@
                             <KeyboardAccelerator Key="R" Modifiers="Control"/>
                         </NavigationViewItem.KeyboardAccelerators>
                     </NavigationViewItem>
+                    <NavigationViewItem x:Name="FavoritesNavItem"
+                                        x:Uid="Shell_Favorites"
+                                        AccessKey="NF"
+                                        Icon="{ui:FontIcon FontFamily={StaticResource UntamedFontFamily}, Glyph=&#xEB51;}"
+                                        Loaded="FavoritesNavItem_Loaded"
+                                        Tag="PlayListDetailPage"/>
                     <NavigationViewItemSeparator/>
                     <NavigationViewItem x:Name="PlaylistsNavItem" x:Uid="Shell_PlayLists"
                                         AccessKey="NP"
