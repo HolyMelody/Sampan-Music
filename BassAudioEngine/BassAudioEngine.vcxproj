@@ -294,6 +294,7 @@ if exist "$(OutDir)$(TargetName).exp" del "$(OutDir)$(TargetName).exp"</Command>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="bass.h" />
+    <ClInclude Include="normalization_gain.h" />
     <ClInclude Include="bassmix.h" />
     <ClInclude Include="basswasapi.h" />
     <ClInclude Include="bass_audio_engine_exports.h" />
@@ -303,6 +304,7 @@ if exist "$(OutDir)$(TargetName).exp" del "$(OutDir)$(TargetName).exp"</Command>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="bass_audio_engine.cpp" />
+    <ClCompile Include="loudness_scanner.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>

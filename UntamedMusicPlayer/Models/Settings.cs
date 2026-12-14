@@ -30,9 +30,38 @@ public static class Settings
         }
     }
 
-    /// <summary>
-    /// 是否为独占模式
-    /// </summary>
+    /// <summary>是否启用 EBU R128 响度归一，默认关闭。</summary>
+    public static bool IsLoudnessNormalizationEnabled
+    {
+        get;
+        set
+        {
+            if (field != value) { field = value; _localSettingsService.SaveSettingAsync(nameof(IsLoudnessNormalizationEnabled), value); Data.MusicPlayer?.RefreshNormalization(); }
+        }
+    }
+
+    /// <summary>响度目标（LUFS），默认 -18。</summary>
+    public static double LoudnessTargetLufs
+    {
+        get;
+        set
+        {
+            value = Math.Clamp(value, -30, -5);
+            if (field != value) { field = value; _localSettingsService.SaveSettingAsync(nameof(LoudnessTargetLufs), value); Data.MusicPlayer?.RefreshNormalization(); }
+        }
+    } = -18;
+
+    /// <summary>同专辑无缝边界间隔（秒），默认 0。</summary>
+    public static double AlbumBoundaryGapSeconds
+    {
+        get;
+        set
+        {
+            value = Math.Clamp(value, 0, 2);
+            if (field != value) { field = value; _localSettingsService.SaveSettingAsync(nameof(AlbumBoundaryGapSeconds), value); }
+        }
+    }
+    /// <summary>是否为独占模式。</summary>
     public static bool IsExclusiveMode
     {
         get;
@@ -435,6 +464,11 @@ public static class Settings
         try
         {
             NotFirstUsed = await _localSettingsService.ReadSettingAsync<bool>(nameof(NotFirstUsed));
+            IsLoudnessNormalizationEnabled = await _localSettingsService.ReadSettingAsync<bool>(nameof(IsLoudnessNormalizationEnabled));
+            var targetLufs = await _localSettingsService.ReadSettingAsync<double>(nameof(LoudnessTargetLufs));
+            LoudnessTargetLufs = targetLufs is >= -30 and <= -5 ? targetLufs : -18;
+            var albumGap = await _localSettingsService.ReadSettingAsync<double>(nameof(AlbumBoundaryGapSeconds));
+            AlbumBoundaryGapSeconds = double.IsFinite(albumGap) ? albumGap : 0;
             IsExclusiveMode = await _localSettingsService.ReadSettingAsync<bool>(
                 nameof(IsExclusiveMode)
             );

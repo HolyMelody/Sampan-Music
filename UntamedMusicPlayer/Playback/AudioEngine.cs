@@ -38,6 +38,7 @@ public sealed partial class AudioEngine : IDisposable
     private volatile bool _isDisposed = false;
     private bool _hasLoadedSong = false;
     private double _lastAppliedSpeed = 1.0;
+    private long _streamVersion;
 
     public event Action? PlaybackEnded;
     public event Action? PlaybackFailed;
@@ -66,6 +67,7 @@ public sealed partial class AudioEngine : IDisposable
     {
         await ExecuteOnPlaybackThreadAsync(InitializeBass);
         _state.PropertyChanged += OnStateChanged;
+        InitializeLoudness();
     }
 
     /// <summary>
@@ -104,7 +106,7 @@ public sealed partial class AudioEngine : IDisposable
             action();
             return Task.CompletedTask;
         }
-        var tcs = new TaskCompletionSource();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _taskQueue.Add(() =>
         {
             try
@@ -133,7 +135,7 @@ public sealed partial class AudioEngine : IDisposable
         {
             return Task.FromResult(func());
         }
-        var tcs = new TaskCompletionSource<T>();
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _taskQueue.Add(() =>
         {
             try
@@ -162,7 +164,7 @@ public sealed partial class AudioEngine : IDisposable
         {
             return func();
         }
-        var tcs = new TaskCompletionSource();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _taskQueue.Add(async () =>
         {
             try
@@ -191,7 +193,7 @@ public sealed partial class AudioEngine : IDisposable
         {
             return func();
         }
-        var tcs = new TaskCompletionSource<T>();
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _taskQueue.Add(async () =>
         {
             try
@@ -254,28 +256,45 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 播放结束回调
     /// </summary>
-    private void OnPlaybackEnded() => Post(() => PlaybackEnded?.Invoke());
+    private void OnPlaybackEnded()
+    {
+        var version = Volatile.Read(ref _streamVersion);
+        Post(() => { if (version == Volatile.Read(ref _streamVersion)) PlaybackEnded?.Invoke(); });
+    }
 
     /// <summary>
     /// 播放失败回调
     /// </summary>
-    private void OnPlaybackFailed() => Post(() => PlaybackFailed?.Invoke());
+    private void OnPlaybackFailed()
+    {
+        var version = Volatile.Read(ref _streamVersion);
+        Post(() => { if (version == Volatile.Read(ref _streamVersion)) PlaybackFailed?.Invoke(); });
+    }
 
     /// <summary>
     /// 载入要播放的歌曲
     /// </summary>
-    public Task<bool> LoadSongAsync() =>
-        ExecuteOnPlaybackThreadAsync(() =>
+    public Task<bool> LoadSongAsync()
+    {
+        var song = _state.CurrentSong;
+        var version = Interlocked.Increment(ref _streamVersion);
+        return ExecuteOnPlaybackThreadAsync(() =>
         {
+            if (version != Volatile.Read(ref _streamVersion) || !ReferenceEquals(song, _state.CurrentSong)) return false;
             _hasLoadedSong = false;
             if (_state.CurrentSong is null)
             {
                 return false;
             }
 
+            ApplyLoudnessForCurrentSong();
+            song = _state.CurrentSong;
+            var (streamPath, isOnlineStream, cacheHit) = ResolvePlaybackSource(song);
+            if (cacheHit) _logger.ZLogInformation($"使用在线歌曲本地缓存: {song.Title}");
+
             var success = NativeMethods.LoadSong(
-                _state.CurrentSong.Path,
-                _state.CurrentSong.IsOnline,
+                streamPath,
+                isOnlineStream,
                 _state.IsExclusiveMode,
                 _state.IsMute ? 0.0 : _state.Volume / 100.0,
                 _state.Speed,
@@ -290,24 +309,34 @@ public sealed partial class AudioEngine : IDisposable
                     return false;
                 }
                 _logger.ZLogInformation(
-                    $"创建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 文件: {_state.CurrentSong.Path}"
+                    $"创建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}, 在线={song.IsOnline}（流地址已隐藏）"
                 );
                 return false;
             }
 
+            if (version != Volatile.Read(ref _streamVersion))
+            {
+                NativeMethods.Stop();
+                return false;
+            }
             _hasLoadedSong = true;
+            if (song.IsOnline && !cacheHit)
+            {
+                OnlinePlaybackCache.Prefetch(song, song.Path, AudioQualityService.Level);
+            }
             _lastAppliedSpeed = _state.Speed;
-            Post(() =>
-                _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds)
-            );
+            Post(() => { if (version == Volatile.Read(ref _streamVersion)) _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds); });
             return true;
         });
+    }
 
     /// <summary>
     /// 释放音频流
     /// </summary>
     private void FreeStreams()
     {
+        OnlinePlaybackCache.CancelPending();
+        NativeMethods.CancelPreload();
         NativeMethods.Stop();
         _hasLoadedSong = false;
     }
@@ -315,16 +344,19 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 播放
     /// </summary>
-    public Task<bool> PlayAsync() =>
-        ExecuteOnPlaybackThreadAsync(async () =>
+    public Task<bool> PlayAsync()
+    {
+        var song = _state.CurrentSong;
+        var version = Volatile.Read(ref _streamVersion);
+        return ExecuteOnPlaybackThreadAsync(() =>
         {
-            if (!_hasLoadedSong && !await LoadSongAsync())
+            if (version != Volatile.Read(ref _streamVersion) || !ReferenceEquals(song, _state.CurrentSong)) return false;
+            if (!_hasLoadedSong && !LoadCurrentSongOnPlaybackThread())
             {
                 return false;
             }
 
             // 没有歌曲时直接返回, 否则下面报错分支会解引用 null 把进程带走
-            var song = _state.CurrentSong;
             if (song is null)
             {
                 return false;
@@ -332,6 +364,7 @@ public sealed partial class AudioEngine : IDisposable
 
             if (NativeMethods.Play(_state.IsExclusiveMode))
             {
+                LogOutputInfo();
                 return true;
             }
 
@@ -345,16 +378,17 @@ public sealed partial class AudioEngine : IDisposable
             {
                 _logger.SongPlaybackError(song.Title);
                 _logger.ZLogInformation(
-                    $"独占播放失败, 错误码: {NativeMethods.GetLastError()}, 文件: {song.Path}"
+                    $"独占播放失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}"
                 );
                 return false;
             }
 
             _logger.ZLogInformation(
-                $"共享播放失败, 错误码: {NativeMethods.GetLastError()}, 文件: {song.Path}"
+                $"共享播放失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}"
             );
             return false;
         });
+    }
 
     /// <summary>
     /// 暂停
@@ -365,7 +399,11 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 停止
     /// </summary>
-    public Task StopAsync() => ExecuteOnPlaybackThreadAsync(FreeStreams);
+    public Task StopAsync()
+    {
+        Interlocked.Increment(ref _streamVersion);
+        return ExecuteOnPlaybackThreadAsync(FreeStreams);
+    }
 
     /// <summary>
     /// 设置播放速度
@@ -374,6 +412,7 @@ public sealed partial class AudioEngine : IDisposable
     {
         if (_hasLoadedSong)
         {
+            NativeMethods.CancelPreload();
             var previousSpeed = _lastAppliedSpeed;
             var crossesBypassBoundary = (Math.Abs(previousSpeed - 1.0) <= 0.001) != (Math.Abs(speed - 1.0) <= 0.001);
             if (crossesBypassBoundary)
@@ -384,14 +423,21 @@ public sealed partial class AudioEngine : IDisposable
                 _hasLoadedSong = false;
                 if (!LoadCurrentSongOnPlaybackThread())
                 {
-                    _state.PlayState = MediaPlaybackState.Paused;
+                    Post(() => _state.PlayState = MediaPlaybackState.Paused);
+                    return;
+                }
+                if (!NativeMethods.SetPositionSeconds(position))
+                {
+                    _logger.ZLogWarning($"倍速切换后恢复位置失败, 错误码: {NativeMethods.GetLastError()}");
+                    Post(() => _state.PlayState = MediaPlaybackState.Paused);
                     return;
                 }
                 if (wasPlaying && !NativeMethods.Play(_state.IsExclusiveMode))
                 {
-                    _state.PlayState = MediaPlaybackState.Paused;
+                    _logger.ZLogWarning($"倍速切换后恢复播放失败, 错误码: {NativeMethods.GetLastError()}");
+                    Post(() => _state.PlayState = MediaPlaybackState.Paused);
                 }
-                NativeMethods.SetPositionSeconds(position);
+                if (wasPlaying) LogOutputInfo();
                 _lastAppliedSpeed = speed;
                 return;
             }
@@ -402,15 +448,19 @@ public sealed partial class AudioEngine : IDisposable
 
     private bool LoadCurrentSongOnPlaybackThread()
     {
+        Interlocked.Increment(ref _streamVersion);
         var song = _state.CurrentSong;
         if (song is null)
         {
             return false;
         }
 
+        ApplyLoudnessForCurrentSong();
+        var (streamPath, isOnlineStream, cacheHit) = ResolvePlaybackSource(song);
+        if (cacheHit) _logger.ZLogInformation($"使用在线歌曲本地缓存: {song.Title}");
         var success = NativeMethods.LoadSong(
-            song.Path,
-            song.IsOnline,
+            streamPath,
+            isOnlineStream,
             _state.IsExclusiveMode,
             _state.IsMute ? 0.0 : _state.Volume / 100.0,
             _state.Speed,
@@ -418,13 +468,24 @@ public sealed partial class AudioEngine : IDisposable
         );
         if (!success)
         {
-            _logger.ZLogInformation($"倍速切换后重建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 文件: {song.Path}");
+            _logger.ZLogInformation($"倍速切换后重建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}");
             return false;
         }
 
         _hasLoadedSong = true;
+        if (song.IsOnline && !cacheHit)
+        {
+            OnlinePlaybackCache.Prefetch(song, song.Path, AudioQualityService.Level);
+        }
         Post(() => _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds));
         return true;
+    }
+
+    private (string Path, bool IsOnline, bool CacheHit) ResolvePlaybackSource(UntamedMusicPlayer.Contracts.Models.IDetailedSongInfoBase song)
+    {
+        if (song.IsOnline && OnlinePlaybackCache.TryGetCachedPath(song, AudioQualityService.Level, out var cachedPath))
+            return (cachedPath, false, true);
+        return (song.Path, song.IsOnline, false);
     }
 
     /// <summary>
@@ -441,9 +502,9 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 设置独占模式
     /// </summary>
-    public async Task SetExclusiveModeAsync(bool isExclusive, bool isPlaying)
+    public Task SetExclusiveModeAsync(bool isExclusive, bool isPlaying)
     {
-        await ExecuteOnPlaybackThreadAsync(async () =>
+        return ExecuteOnPlaybackThreadAsync(() =>
         {
             _state.IsExclusiveMode = isExclusive;
             if (!_hasLoadedSong)
@@ -451,16 +512,21 @@ public sealed partial class AudioEngine : IDisposable
                 return;
             }
             var position = GetPositionSeconds();
-            await StopAsync();
-            await LoadSongAsync();
+            FreeStreams();
+            if (!LoadCurrentSongOnPlaybackThread())
+            {
+                Post(() => _state.PlayState = MediaPlaybackState.Paused);
+                return;
+            }
+            SetPositionInternal(position);
             if (isPlaying)
             {
-                if (!await PlayAsync())
+                if (!NativeMethods.Play(isExclusive))
                 {
                     Post(() => _state.PlayState = MediaPlaybackState.Paused);
                 }
+                else LogOutputInfo();
             }
-            SetPositionInternal(position);
         });
     }
 
@@ -469,13 +535,14 @@ public sealed partial class AudioEngine : IDisposable
     /// </summary>
     public async Task UpdatePositionAsync()
     {
+        var version = Volatile.Read(ref _streamVersion);
         var position = await ExecuteOnPlaybackThreadAsync(GetPositionSeconds);
         if (position >= 0)
         {
             var tcs = new TaskCompletionSource<bool>();
             Post(() =>
             {
-                _state.CurrentPlayingTime = TimeSpan.FromSeconds(position);
+                if (version == Volatile.Read(ref _streamVersion)) _state.CurrentPlayingTime = TimeSpan.FromSeconds(position);
                 tcs.SetResult(true);
             });
             await tcs.Task;
@@ -557,9 +624,9 @@ public sealed partial class AudioEngine : IDisposable
     }
 
     /// <summary>
-    /// 均衡器设置变了, 推到引擎. 原生那边有锁, 直接调也安全, 而且换歌会自动重挂.
+    /// 均衡器更新排入播放线程，避免在线开流持锁时阻塞 UI。
     /// </summary>
-    public void RefreshEqualizer()
+    public void RefreshEqualizer() => _ = ExecuteOnPlaybackThreadAsync(() =>
     {
         try
         {
@@ -577,7 +644,7 @@ public sealed partial class AudioEngine : IDisposable
         {
             _logger.ZLogInformation(ex, $"应用均衡器设置失败");
         }
-    }
+    });
 
     public async void Dispose()
     {
@@ -587,6 +654,7 @@ public sealed partial class AudioEngine : IDisposable
         }
 
         _state.PropertyChanged -= OnStateChanged;
+        ShutdownLoudness();
 
         await ExecuteOnPlaybackThreadAsync(() =>
         {

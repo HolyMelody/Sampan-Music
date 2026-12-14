@@ -3,6 +3,14 @@
 #include "bass_audio_engine_exports.h"
 
 #include <atomic>
+#include <cmath>
+#include <memory>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <mmreg.h>
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "uuid.lib")
 
 namespace
 {
@@ -42,10 +50,33 @@ namespace
 	EngineState g_engine{};
 	std::mutex g_engineMutex{};
 
+#include "normalization_gain.h"
+
+	struct PendingState final
+	{
+		HSTREAM mainHandle{};
+		HSTREAM fxHandle{};
+		HSTREAM activeHandle{};
+		bool exclusiveMode{};
+		double totalSeconds{};
+		double gapSeconds{};
+		long long transitionId{};
+		double normalizationDb{};
+		std::unique_ptr<NormalizationDsp> normalization;
+	};
+
+	PendingState g_pending{};
+	std::atomic<long long> g_desiredPreload{0}, g_transitionReady{0};
+	std::atomic<HSTREAM> g_pendingActive{0};
+	std::atomic<bool> g_pendingExclusive{false};
+	void FreePendingUnsafe();
+	void CALLBACK OnMixerQueueSync(HSYNC, DWORD, DWORD, void *) {}
+
 	// 在线流缓冲时 BASS 会报 STALL, 这通常只是网络慢, 不是文件坏.
 	// 只有停住很久而且进度一点都不动, 才当成真的失败.
 	constexpr int _stallGiveUpSeconds = 12;
 	std::atomic<bool> g_stallWatch{false};
+	std::atomic<unsigned long long> g_stallGeneration{0};
 
 	// -----------------------------------------------------------------
 	// Utility: application directory for plugin loading
@@ -135,6 +166,22 @@ namespace
 
 	void CALLBACK OnPlaybackEndedSync(HSYNC, DWORD, DWORD, void *)
 	{
+		const HSTREAM pending = g_pendingActive.load(std::memory_order_acquire);
+		const auto id = g_desiredPreload.load(std::memory_order_acquire);
+		if (pending != 0 && id != 0)
+		{
+			auto expected = 0LL;
+			if (g_transitionReady.compare_exchange_strong(expected, id, std::memory_order_acq_rel))
+			{
+				// Cancellation can race this real-time callback. Publish only if the same
+				// queued stream is still armed; otherwise retract the stale notification.
+				if (g_desiredPreload.load(std::memory_order_acquire) == id &&
+					g_pendingActive.load(std::memory_order_acquire) == pending)
+					return; // The mixer queue owns the handoff in both output modes.
+				expected = id;
+				g_transitionReady.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
+			}
+		}
 		const BassAudioEngineCallback callback = g_engine.playbackEndedCallback;
 		if (callback != nullptr) [[likely]]
 		{
@@ -151,13 +198,14 @@ namespace
 		}
 	}
 
-	// BASS_SYNC_STALL: data != 0 表示停住等数据, 0 表示恢复.
+	// BASS_SYNC_STALL: data == 0 means stalled; data == 1 means resumed.
 	// 停住时先观察一段时间, 期间有进度就当没事, 一直没进度才报失败.
-	void CALLBACK OnStallSync(HSYNC, DWORD data, DWORD, void *)
+	void CALLBACK OnStallSync(HSYNC, DWORD channel, DWORD data, void *)
 	{
-		if (data == 0)
+		if (data != 0)
 		{
 			g_stallWatch = false;
+			++g_stallGeneration;
 			return;
 		}
 
@@ -166,17 +214,19 @@ namespace
 			return;
 		}
 
-		const QWORD startPosition = BASS_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
-		std::thread([startPosition]
+		const auto generation = ++g_stallGeneration;
+		const QWORD startPosition = BASS_ChannelGetPosition(channel, BASS_POS_BYTE);
+		std::thread([startPosition, channel, generation]
 					{
 						for (int i = 0; i < _stallGiveUpSeconds * 2; ++i)
 						{
 							std::this_thread::sleep_for(std::chrono::milliseconds(500));
-							if (!g_stallWatch.load())
+							const std::lock_guard lock{g_engineMutex};
+							if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel)
 							{
 								return;
 							}
-							const QWORD position = BASS_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
+							const QWORD position = BASS_ChannelGetPosition(channel, BASS_POS_BYTE);
 							if (position != startPosition)
 							{
 								g_stallWatch = false;
@@ -184,8 +234,13 @@ namespace
 							}
 						}
 
-						g_stallWatch = false;
-						const BassAudioEngineCallback callback = g_engine.playbackFailedCallback;
+						BassAudioEngineCallback callback{};
+						{
+							const std::lock_guard lock{g_engineMutex};
+							if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel) return;
+							g_stallWatch = false;
+							callback = g_engine.playbackFailedCallback;
+						}
 						if (callback != nullptr)
 						{
 							callback();
@@ -235,7 +290,7 @@ namespace
 		return result;
 	}
 
-	[[nodiscard]] HSTREAM CreateMainStream(const wchar_t *path, BOOL isOnline)
+	[[nodiscard]] HSTREAM CreateMainStream(const wchar_t *path, BOOL isOnline, bool decodeOnly = true)
 	{
 		if (isOnline)
 		{
@@ -245,11 +300,11 @@ namespace
 			{
 				return 0;
 			}
-			constexpr DWORD streamFlags = BASS_SAMPLE_FLOAT | BASS_STREAM_DECODE;
+			const DWORD streamFlags = BASS_SAMPLE_FLOAT | (decodeOnly ? BASS_STREAM_DECODE : 0);
 			return BASS_StreamCreateURL(url.c_str(), 0, streamFlags, nullptr, nullptr);
 		}
 
-		constexpr DWORD streamFlags = BASS_UNICODE | BASS_SAMPLE_FLOAT | BASS_ASYNCFILE | BASS_STREAM_DECODE;
+		const DWORD streamFlags = BASS_UNICODE | BASS_SAMPLE_FLOAT | BASS_ASYNCFILE | (decodeOnly ? BASS_STREAM_DECODE : 0);
 		return BASS_StreamCreateFile(FALSE, path, 0, 0, streamFlags);
 	}
 
@@ -328,7 +383,21 @@ namespace
 
 	void FreeStreamsUnsafe()
 	{
+		g_desiredPreload = 0;
+		FreePendingUnsafe();
+		DetachNormalizationUnsafe();
 		g_stallWatch = false;
+		++g_stallGeneration;
+		// Remove FX while their owner still exists; a reused BASS handle must never inherit stale FX ids.
+		if (g_engine.eqOwner != 0)
+		{
+			for (const HFX fx : g_engine.eqHandles)
+			{
+				if (fx != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, fx);
+			}
+		}
+		g_engine.eqHandles.fill(0);
+		g_engine.eqOwner = 0;
 
 		if (BASS_WASAPI_IsStarted())
 		{
@@ -351,6 +420,8 @@ namespace
 		{
 			BASS_StreamFree(g_engine.fxHandle);
 			g_engine.fxHandle = 0;
+			// Every tempo stream uses FREESOURCE, including exclusive decode streams.
+			g_engine.mainHandle = 0;
 		}
 		g_engine.activeHandle = 0;
 
@@ -361,6 +432,49 @@ namespace
 		}
 
 		g_engine.exclusiveMode = false;
+	}
+
+	void FreePendingUnsafe()
+	{
+		DetachNormalizationForUnsafe(g_pending.normalization);
+		g_pendingActive.store(0, std::memory_order_release);
+		g_transitionReady = 0;
+		if (g_pending.activeHandle != 0) BASS_Mixer_ChannelRemove(g_pending.activeHandle);
+		if (g_pending.fxHandle != 0)
+		{
+			BASS_StreamFree(g_pending.fxHandle);
+		}
+		else if (g_pending.mainHandle != 0)
+		{
+			BASS_StreamFree(g_pending.mainHandle);
+		}
+		g_pending = {};
+	}
+
+	[[nodiscard]] bool BuildStreamSetUnsafe(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode, double speed, HSTREAM &mainHandle, HSTREAM &fxHandle, HSTREAM &activeHandle, double &totalSeconds)
+	{
+		mainHandle = CreateMainStream(path, isOnline, true);
+		if (mainHandle == 0)
+		{
+			return false;
+		}
+		const bool useTempo = std::abs(speed - 1.0) > 0.001;
+		if (useTempo)
+		{
+			const DWORD tempoFlags = BASS_FX_FREESOURCE | BASS_STREAM_DECODE;
+			fxHandle = BASS_FX_TempoCreate(mainHandle, tempoFlags);
+			if (fxHandle == 0)
+			{
+				BASS_StreamFree(mainHandle);
+				mainHandle = 0;
+				return false;
+			}
+			BASS_ChannelSetAttribute(fxHandle, BASS_ATTRIB_TEMPO, static_cast<float>((speed - 1.0) * 100.0));
+		}
+		activeHandle = useTempo ? fxHandle : mainHandle;
+		const QWORD lengthBytes = BASS_ChannelGetLength(activeHandle, BASS_POS_BYTE);
+		totalSeconds = BASS_ChannelBytes2Seconds(activeHandle, lengthBytes);
+		return true;
 	}
 
 	// -----------------------------------------------------------------
@@ -378,10 +492,14 @@ namespace
 			// reaches WASAPI, so it doesn't touch the system endpoint volume.
 			BASS_ChannelSetAttribute(g_engine.mixerHandle, BASS_ATTRIB_VOLDSP, volume);
 		}
-		else if (g_engine.fxHandle != 0)
+	else if (!g_engine.exclusiveMode && g_engine.mixerHandle != 0)
+	{
+		BASS_ChannelSetAttribute(g_engine.mixerHandle, BASS_ATTRIB_VOL, volume);
+	}
+	else if (g_engine.activeHandle != 0)
 		{
 			// In shared mode, standard BASS_ATTRIB_VOL works fine
-			BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_VOL, volume);
+			BASS_ChannelSetAttribute(g_engine.activeHandle, BASS_ATTRIB_VOL, volume);
 		}
 	}
 
@@ -414,16 +532,9 @@ namespace
 	/// </summary>
 	void ApplyEqualizerUnsafe()
 	{
-		const HSTREAM target = (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
+		const HSTREAM target = (g_engine.mixerHandle != 0)
 			? g_engine.mixerHandle
 			: g_engine.activeHandle;
-
-		if (target != g_engine.eqOwner)
-		{
-			// 旧流已经释放，句柄作废，直接清零
-			g_engine.eqHandles.fill(0);
-			g_engine.eqOwner = 0;
-		}
 
 		RemoveEqualizerUnsafe();
 
@@ -481,7 +592,7 @@ namespace
 		// Create a BASSmix mixer stream at the device's native format.
 		// The mixer runs in decode mode so WASAPI pulls from it.
 		// BASS_MIXER_NONSTOP keeps the mixer running even when the source temporarily has no data (prevents glitches during seeks).
-		constexpr DWORD mixerFlags = BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT | BASS_MIXER_NONSTOP;
+		constexpr DWORD mixerFlags = BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT | BASS_MIXER_NONSTOP | BASS_MIXER_QUEUE;
 		g_engine.mixerHandle = BASS_Mixer_StreamCreate(deviceFmt.freq, deviceFmt.chans, mixerFlags);
 		if (g_engine.mixerHandle == 0) [[unlikely]]
 		{
@@ -499,6 +610,7 @@ namespace
 		}
 
 		// Set syncs on the source channel through the mixer
+		BASS_ChannelSetSync(g_engine.mixerHandle, BASS_SYNC_MIXER_QUEUE | BASS_SYNC_MIXTIME, 0, OnMixerQueueSync, nullptr);
 		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_END | BASS_SYNC_MIXTIME, 0, OnPlaybackEndedSync, nullptr);
 		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
 
@@ -507,7 +619,7 @@ namespace
 		constexpr DWORD wasapiFlags = BASS_WASAPI_EXCLUSIVE;
 		if (!BASS_WASAPI_Init(-1, deviceFmt.freq, deviceFmt.chans, wasapiFlags, 0.1F, 0, WasapiProc, nullptr)) [[unlikely]]
 		{
-			BASS_Mixer_ChannelRemove(g_engine.fxHandle);
+			BASS_Mixer_ChannelRemove(g_engine.activeHandle);
 			BASS_StreamFree(g_engine.mixerHandle);
 			g_engine.mixerHandle = 0;
 			return false;
@@ -570,7 +682,10 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 		return FALSE;
 	}
 
-	g_engine.mainHandle = CreateMainStream(path, isOnline);
+	const bool useTempo = std::abs(speed - 1.0) > 0.001;
+	// Both output modes feed a persistent mixer so gapless preloads share one render timeline.
+	const bool decodeOnly = true;
+	g_engine.mainHandle = CreateMainStream(path, isOnline, decodeOnly);
 	if (g_engine.mainHandle == 0 && BASS_ErrorGetCode() == BASS_ERROR_INIT) [[unlikely]]
 	{
 		g_engine.bassInitialized = false;
@@ -579,7 +694,7 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 			return FALSE;
 		}
 
-		g_engine.mainHandle = CreateMainStream(path, isOnline);
+		g_engine.mainHandle = CreateMainStream(path, isOnline, decodeOnly);
 	}
 
 	if (g_engine.mainHandle == 0) [[unlikely]]
@@ -588,11 +703,10 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 	}
 
 	// In exclusive mode, the tempo stream must be in decode mode so it can be fed into the BASSmix mixer.
-	// In shared mode, use BASS_FX_FREESOURCE for normal playback.
-	const bool useTempo = std::abs(speed - 1.0) > 0.001;
+	// FREESOURCE transfers source lifetime to tempo in both modes.
 	if (useTempo)
 	{
-		const DWORD tempoFlags = isExclusiveMode ? BASS_STREAM_DECODE : BASS_FX_FREESOURCE;
+		const DWORD tempoFlags = BASS_FX_FREESOURCE | BASS_STREAM_DECODE;
 		g_engine.fxHandle = BASS_FX_TempoCreate(g_engine.mainHandle, tempoFlags);
 		if (g_engine.fxHandle == 0) [[unlikely]]
 		{
@@ -603,18 +717,22 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, static_cast<float>((speed - 1.0) * 100.0));
 	}
 	g_engine.activeHandle = useTempo ? g_engine.fxHandle : g_engine.mainHandle;
+	AttachNormalizationUnsafe();
+	g_engine.exclusiveMode = isExclusiveMode ? true : false;
 
 	// Save the requested volume; it will be applied when the pipeline is fully constructed (in BaePlay for exclusive, or here for shared).
 	g_engine.currentVolume = static_cast<float>(volume);
 
 	if (!isExclusiveMode)
 	{
-		// For shared mode, set up syncs on the fxHandle directly
-		BASS_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_END, 0, OnPlaybackEndedSync, nullptr);
-		BASS_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
-
-		// Apply volume directly for shared mode
-		BASS_ChannelSetAttribute(g_engine.activeHandle, BASS_ATTRIB_VOL, g_engine.currentVolume);
+		BASS_CHANNELINFO sourceInfo{};
+		if (!BASS_ChannelGetInfo(g_engine.activeHandle, &sourceInfo)) { FreeStreamsUnsafe(); return FALSE; }
+		g_engine.mixerHandle = BASS_Mixer_StreamCreate(sourceInfo.freq, sourceInfo.chans, BASS_SAMPLE_FLOAT | BASS_MIXER_QUEUE);
+		if (!g_engine.mixerHandle || !BASS_Mixer_StreamAddChannel(g_engine.mixerHandle, g_engine.activeHandle, BASS_MIXER_CHAN_NORAMPIN | BASS_MIXER_CHAN_BUFFER)) { FreeStreamsUnsafe(); return FALSE; }
+		BASS_ChannelSetSync(g_engine.mixerHandle, BASS_SYNC_MIXER_QUEUE | BASS_SYNC_MIXTIME, 0, OnMixerQueueSync, nullptr);
+		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_END | BASS_SYNC_MIXTIME, 0, OnPlaybackEndedSync, nullptr);
+		BASS_Mixer_ChannelSetSync(g_engine.activeHandle, BASS_SYNC_STALL, 0, OnStallSync, nullptr);
+		BASS_ChannelSetAttribute(g_engine.mixerHandle, BASS_ATTRIB_VOL, g_engine.currentVolume);
 	}
 
 	if (totalSeconds != nullptr) [[likely]]
@@ -668,19 +786,19 @@ BOOL WINAPI BaePlay(BOOL isExclusiveMode)
 	}
 
 	// Shared mode playback
-	if (BASS_ChannelIsActive(g_engine.activeHandle) == BASS_ACTIVE_PLAYING) [[unlikely]]
+	if (BASS_ChannelIsActive(g_engine.mixerHandle) == BASS_ACTIVE_PLAYING) [[unlikely]]
 	{
 		return TRUE;
 	}
 
-	if (BASS_ChannelPlay(g_engine.activeHandle, FALSE)) [[likely]]
+	if (BASS_ChannelPlay(g_engine.mixerHandle, FALSE)) [[likely]]
 	{
 		return TRUE;
 	}
 
 	if (BASS_ErrorGetCode() == BASS_ERROR_START && BASS_Start())
 	{
-		return BASS_ChannelPlay(g_engine.activeHandle, FALSE) ? TRUE : FALSE;
+		return BASS_ChannelPlay(g_engine.mixerHandle, FALSE) ? TRUE : FALSE;
 	}
 
 	return FALSE;
@@ -705,7 +823,7 @@ void WINAPI BaePause(BOOL isExclusiveMode)
 		return;
 	}
 
-	BASS_ChannelPause(g_engine.activeHandle);
+	BASS_ChannelPause(g_engine.mixerHandle);
 }
 
 void WINAPI BaeSetSpeed(double speed)
@@ -744,7 +862,7 @@ double WINAPI BaeGetPositionSeconds()
 		return -1.0;
 	}
 
-	if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
+	if (g_engine.mixerHandle != 0)
 	{
 		// When using a mixer, get the position of the source channel through the mixer for accurate timing
 		const QWORD positionBytes = BASS_Mixer_ChannelGetPosition(g_engine.activeHandle, BASS_POS_BYTE);
@@ -767,7 +885,7 @@ BOOL WINAPI BaeSetPositionSeconds(double targetSeconds)
 	const QWORD targetBytes = BASS_ChannelSeconds2Bytes(g_engine.activeHandle, targetSeconds);
 
 	BOOL result{};
-	if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
+	if (g_engine.mixerHandle != 0)
 	{
 		// Seek through the mixer for proper buffer management
 		result = BASS_Mixer_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
@@ -783,7 +901,7 @@ BOOL WINAPI BaeSetPositionSeconds(double targetSeconds)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds{200});
 
-			if (g_engine.exclusiveMode && g_engine.mixerHandle != 0)
+			if (g_engine.mixerHandle != 0)
 			{
 				result = BASS_Mixer_ChannelSetPosition(g_engine.activeHandle, targetBytes, BASS_POS_BYTE | BASS_POS_MIXER_RESET);
 			}
@@ -800,6 +918,90 @@ BOOL WINAPI BaeSetPositionSeconds(double targetSeconds)
 int WINAPI BaeGetLastError()
 {
 	return BASS_ErrorGetCode();
+}
+
+BOOL WINAPI BaeGetOutputInfo(wchar_t *text, DWORD capacity)
+{
+	if (text == nullptr || capacity == 0) return FALSE;
+	const std::lock_guard lock{g_engineMutex};
+	text[0] = L'\0';
+	if (g_engine.activeHandle == 0) return FALSE;
+	const auto utf8 = [](const char *value) -> std::wstring
+	{
+		if (value == nullptr) return {};
+		const int count = MultiByteToWideChar(CP_ACP, 0, value, -1, nullptr, 0);
+		if (count < 1) return {};
+		std::wstring result(static_cast<size_t>(count), L'\0');
+		MultiByteToWideChar(CP_ACP, 0, value, -1, result.data(), count);
+		result.pop_back();
+		return result;
+	};
+	std::wstring deviceName;
+	DWORD rate{}, channels{}, bits{};
+	bool floating{};
+	bool formatKnown{};
+	if (g_engine.wasapiInitialized)
+	{
+		BASS_WASAPI_DEVICEINFO device{};
+		BASS_WASAPI_INFO info{};
+		if (BASS_WASAPI_GetDeviceInfo(BASS_WASAPI_GetDevice(), &device)) deviceName = utf8(device.name);
+		if (BASS_WASAPI_GetInfo(&info))
+		{
+			rate = info.freq; channels = info.chans;
+			floating = info.format == BASS_WASAPI_FORMAT_FLOAT;
+			constexpr DWORD depths[] = {32, 8, 16, 24, 32};
+			if (info.format < std::size(depths)) { bits = depths[info.format]; formatKnown = true; }
+		}
+	}
+	else
+	{
+		// Shared mode uses the Windows default render endpoint. Query its actual mix format,
+		// rather than mistaking BASS's initialized frequency or source float for output format.
+		const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		IMMDeviceEnumerator *enumerator{};
+		IMMDevice *endpoint{};
+		if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+		{
+			if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &endpoint)))
+			{
+				IPropertyStore *properties{}; PROPVARIANT name{};
+				if (SUCCEEDED(endpoint->OpenPropertyStore(STGM_READ, &properties)))
+				{
+					if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &name)) && name.vt == VT_LPWSTR) deviceName = name.pwszVal;
+					PropVariantClear(&name); properties->Release();
+				}
+			}
+			if (endpoint != nullptr)
+			{
+				IAudioClient *client{};
+				if (SUCCEEDED(endpoint->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(&client))))
+				{
+					WAVEFORMATEX *format{};
+					if (SUCCEEDED(client->GetMixFormat(&format)))
+					{
+						rate = format->nSamplesPerSec; channels = format->nChannels; bits = format->wBitsPerSample;
+						floating = format->wFormatTag == WAVE_FORMAT_IEEE_FLOAT;
+						if (format->wFormatTag == WAVE_FORMAT_EXTENSIBLE && format->cbSize >= sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX))
+							floating = reinterpret_cast<WAVEFORMATEXTENSIBLE *>(format)->SubFormat.Data1 == WAVE_FORMAT_IEEE_FLOAT;
+						formatKnown = true; CoTaskMemFree(format);
+					}
+					client->Release();
+				}
+				endpoint->Release();
+			}
+			enumerator->Release();
+		}
+		if (SUCCEEDED(initialized)) CoUninitialize();
+	}
+	const std::wstring result = L"device=" + deviceName + L"; rate=" + std::to_wstring(rate)
+		+ L"; channels=" + std::to_wstring(channels) + L"; output="
+		+ (formatKnown ? std::to_wstring(bits) + (floating ? L"-bit float" : L"-bit PCM") : L"unknown")
+		+ L"; mode=" + (g_engine.wasapiInitialized ? L"exclusive" : L"shared")
+		+ L"; tempo=" + (g_engine.fxHandle == 0 ? L"bypass" : L"active")
+		+ L"; formatSource=" + (g_engine.wasapiInitialized ? L"BASS_WASAPI_GetInfo" : L"IAudioClient.GetMixFormat");
+	if (result.size() + 1 > capacity) return FALSE;
+	wcscpy_s(text, capacity, result.c_str());
+	return TRUE;
 }
 
 BOOL WINAPI BaeIsLastErrorBusy()
@@ -823,3 +1025,63 @@ void WINAPI BaeSetEqualizer(BOOL isOn, double band1, double band2, double band3,
 	ApplyEqualizerUnsafe();
 }
 
+void WINAPI BaeSetPreloadGeneration(long long id)
+{
+ const std::lock_guard lock{g_engineMutex};
+ FreePendingUnsafe(); g_desiredPreload = id;
+}
+BOOL WINAPI BaePreloadSong(const wchar_t *path, BOOL online, BOOL exclusive, double volume, double speed, long long id, double gapSeconds, double gainDb, double *duration)
+{
+ { const std::lock_guard lock{g_engineMutex};
+   if (!path || id == 0 || g_desiredPreload != id || !g_engine.activeHandle || g_engine.exclusiveMode != !!exclusive) return FALSE;
+ }
+ PendingState ready{};
+ if (!BuildStreamSetUnsafe(path, online, exclusive, speed, ready.mainHandle, ready.fxHandle, ready.activeHandle, ready.totalSeconds)) return FALSE;
+ ready.exclusiveMode = !!exclusive; ready.transitionId=id; ready.gapSeconds=(std::max)(0.0,(std::min)(2.0,gapSeconds));
+ const std::lock_guard lock{g_engineMutex};
+ if (g_desiredPreload != id || g_engine.exclusiveMode != !!exclusive || !g_engine.activeHandle)
+ { BASS_StreamFree(ready.fxHandle ? ready.fxHandle : ready.mainHandle); return FALSE; }
+ FreePendingUnsafe();
+ ready.normalizationDb = std::isfinite(gainDb) ? (std::max)(-60.0, (std::min)(24.0, gainDb)) : 0;
+ ready.normalization = AttachNormalizationForUnsafe(ready.activeHandle, ready.normalizationDb);
+ g_pending = std::move(ready);
+ BASS_ChannelSetAttribute(ready.activeHandle, BASS_ATTRIB_VOL, 1.0F);
+ g_pendingExclusive = !!exclusive; g_pendingActive.store(ready.activeHandle, std::memory_order_release);
+ if (!g_engine.mixerHandle || !BASS_Mixer_StreamAddChannelEx(g_engine.mixerHandle,ready.activeHandle,BASS_MIXER_CHAN_NORAMPIN|BASS_MIXER_CHAN_BUFFER,BASS_ChannelSeconds2Bytes(g_engine.mixerHandle,ready.gapSeconds),0))
+ { FreePendingUnsafe(); return FALSE; }
+ BASS_Mixer_ChannelSetSync(ready.activeHandle,BASS_SYNC_END|BASS_SYNC_MIXTIME,0,OnPlaybackEndedSync,nullptr);
+ BASS_Mixer_ChannelSetSync(ready.activeHandle,BASS_SYNC_STALL,0,OnStallSync,nullptr);
+ if(duration) *duration=ready.totalSeconds;
+ return TRUE;
+}
+BOOL WINAPI BaeConsumePreloadedTransition(long long *id, double *duration, double *gapMs)
+{
+ const std::lock_guard lock{g_engineMutex};
+ const auto completed=g_transitionReady.exchange(0);
+ if(!completed || completed != g_pending.transitionId || completed != g_desiredPreload) return FALSE;
+ const auto previous=g_engine.fxHandle ? g_engine.fxHandle : g_engine.mainHandle;
+ DetachNormalizationUnsafe();
+ g_engine.mainHandle=g_pending.mainHandle; g_engine.fxHandle=g_pending.fxHandle; g_engine.activeHandle=g_pending.activeHandle;
+ if(id) *id=completed; if(duration) *duration=g_pending.totalSeconds; if(gapMs) *gapMs=g_pending.gapSeconds*1000.0;
+ g_normalizationDb=g_pending.normalizationDb; g_normalization=std::move(g_pending.normalization);
+ g_pendingActive=0; g_desiredPreload=0; g_pending={};
+ if(previous) BASS_StreamFree(previous);
+ ApplyEqualizerUnsafe();
+ return TRUE;
+}
+BOOL WINAPI BaeCancelPreload()
+{
+ const std::lock_guard lock{g_engineMutex};
+ const auto id = g_desiredPreload.load(std::memory_order_acquire);
+ if (id != 0 && g_transitionReady.load(std::memory_order_acquire) == id) return TRUE;
+ g_desiredPreload.store(0, std::memory_order_release);
+ FreePendingUnsafe();
+ return FALSE;
+}
+void WINAPI BaeSetNormalizationGain(double gainDb)
+{
+ const std::lock_guard lock{g_engineMutex};
+ g_normalizationDb = std::isfinite(gainDb) ? (std::max)(-60.0, (std::min)(24.0, gainDb)) : 0.0;
+ if (g_normalization) g_normalization->target.store(std::pow(10.0, g_normalizationDb / 20.0), std::memory_order_relaxed);
+ else g_normalization = AttachNormalizationForUnsafe(g_engine.activeHandle, g_normalizationDb, true);
+}

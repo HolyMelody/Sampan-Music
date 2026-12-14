@@ -42,6 +42,8 @@ public sealed partial class MusicPlayer : IDisposable
     /// 播放失败计数
     /// </summary>
     private byte _failedCount = 0;
+    private long _playRequestVersion;
+    private long _handlingFailureVersion = -1;
 
     /// <summary>
     /// 已经为哪首在线歌曲重连过一次
@@ -81,6 +83,7 @@ public sealed partial class MusicPlayer : IDisposable
         _queueManager.OnCurrentSongRemoved += OnCurrentSongRemoved;
         _smtcManager.ButtonPressed += OnSMTCButtonPressed;
         _smtcManager.PlaybackPositionChangeRequested += OnSMTCPlaybackPositionChangeRequested;
+        InitializeGapless();
 
         LoadStateAsync();
     }
@@ -95,8 +98,16 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     private async void OnPlaybackEnded()
     {
+        try
+        {
         if (_updatable)
         {
+            // Native mix-time handoff owns the next stream once a preload is armed.
+            if (_gaplessPlan is not null)
+            {
+                await ConsumeGaplessTransitionAsync();
+                if (_gaplessPlan is null && State.PlayState == MediaPlaybackState.Playing) return;
+            }
             if (State.RepeatMode == RepeatState.RepeatOne)
             {
                 State.CurrentPlayingTime = TimeSpan.Zero;
@@ -107,6 +118,12 @@ public sealed partial class MusicPlayer : IDisposable
             }
             PlayNextSong();
         }
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogWarning(ex, $"处理自然曲尾时发生错误");
+            State.PlayState = MediaPlaybackState.Paused;
+        }
     }
 
     /// <summary>
@@ -114,32 +131,40 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     private void OnPlaybackFailed()
     {
-        HandleSongNotAvailable();
+        _ = HandleSongNotAvailableAsync(Volatile.Read(ref _playRequestVersion));
     }
 
     /// <summary>
     /// 播放不可用歌曲处理
     /// </summary>
-    private async void HandleSongNotAvailable()
+    private async Task HandleSongNotAvailableAsync(long requestVersion)
     {
-        var song = State.CurrentSong;
-        // 在线歌曲先给一次重连机会: 直链过期就重新解析, 网络抖一下不该当成"文件坏了"
-        if (song is { IsOnline: true } && _retriedOnlinePath != song.Path)
+        if (Interlocked.Exchange(ref _handlingFailureVersion, requestVersion) == requestVersion) return;
+        try
         {
-            _retriedOnlinePath = song.Path;
+        var song = State.CurrentSong;
+        if (song is null || requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+        // 在线歌曲先给一次重连机会: 直链过期就重新解析, 网络抖一下不该当成"文件坏了"
+        var retryKey = GetOnlineRetryKey(State.CurrentBriefSong, song.Path);
+        if (song.IsOnline && _retriedOnlinePath != retryKey)
+        {
+            _retriedOnlinePath = retryKey;
             if (State.CurrentBriefSong is BriefCloudOnlineSongInfo cloud)
             {
                 cloud.Path = "";
-                State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(cloud);
+                var refreshed = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(cloud);
+                if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+                State.CurrentSong = refreshed;
             }
             if (await _audioEngine.LoadSongAsync())
             {
-                Play();
+                if (requestVersion == Volatile.Read(ref _playRequestVersion)) await Play();
                 return;
             }
         }
+        if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
         _logger.SongPlaybackError(song!.Title);
-        if (RepeatState.RepeatOne == State.RepeatMode || State.CurrentSong.IsOnline)
+        if (RepeatState.RepeatOne == State.RepeatMode || song.IsOnline)
         {
             await Stop();
             return;
@@ -153,7 +178,19 @@ public sealed partial class MusicPlayer : IDisposable
             return;
         }
         PlayNextSong();
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogWarning(ex, $"播放失败后的恢复操作异常");
+            if (requestVersion == Volatile.Read(ref _playRequestVersion)) State.PlayState = MediaPlaybackState.Paused;
+        }
+        finally { Interlocked.CompareExchange(ref _handlingFailureVersion, -1, requestVersion); }
     }
+
+    private static string GetOnlineRetryKey(IBriefSongInfoBase? brief, string path) =>
+        brief is BriefCloudOnlineSongInfo cloud
+            ? $"{cloud.SourceSlot}:{cloud.AggregatorSongId}:{cloud.ID}"
+            : path;
 
     /// <summary>
     /// SMTC按钮按下回调
@@ -184,6 +221,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// <param name="time"></param>
     private async void OnSMTCPlaybackPositionChangeRequested(TimeSpan time)
     {
+        InvalidateGapless();
         if (time > State.TotalPlayingTime)
         {
             time = State.TotalPlayingTime;
@@ -224,6 +262,8 @@ public sealed partial class MusicPlayer : IDisposable
     /// <param name="shouldStop"></param>
     private async void PlaySongByIndex(int index, bool shouldStop = false)
     {
+        InvalidateGapless();
+        var requestVersion = Interlocked.Increment(ref _playRequestVersion);
         // 队列空或索引越界时什么都没法播, 直接返回, 不要往下走去解引用
         var queue = _queueManager.CurrentQueue;
         if (queue is null || queue.Count == 0)
@@ -237,9 +277,11 @@ public sealed partial class MusicPlayer : IDisposable
         IndexedPlayQueueSong? songToPlay = null;
         try
         {
-            await Stop();
+            await StopCoreAsync();
+            if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
             State.PlayState = MediaPlaybackState.Buffering;
-            songToPlay = _queueManager.CurrentQueue[index];
+            if (queue != _queueManager.CurrentQueue || index >= queue.Count) return;
+            songToPlay = queue[index];
             if (songToPlay?.Song is null)
             {
                 _logger.ZLogInformation($"队列第 {index} 项是空的, 跳过播放");
@@ -277,23 +319,22 @@ public sealed partial class MusicPlayer : IDisposable
                 }
             }
             State.CurrentBriefSong = songToPlay.Song;
-            State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(
-                songToPlay.Song
-            );
+            var detailedSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(songToPlay.Song);
+            if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+            State.CurrentSong = detailedSong;
             State.PlayQueueIndex = index;
             _retriedOnlinePath = "";
             // 记一笔最近听过
             App.GetService<RecentPlayService>().Record(songToPlay.Song);
-            _logger.ZLogInformation(
-                $"准备播放: {State.CurrentSong.Title} | 可播={State.CurrentSong.IsPlayAvailable} | 路径={State.CurrentSong.Path}"
-            );
+            _logger.ZLogInformation($"准备播放: {State.CurrentSong.Title} | 可播={State.CurrentSong.IsPlayAvailable} | 在线={State.CurrentSong.IsOnline}（流地址已隐藏）");
             if (!State.CurrentSong.IsPlayAvailable)
             {
-                HandleSongNotAvailable();
+                _ = HandleSongNotAvailableAsync(requestVersion);
                 State.PlayState = MediaPlaybackState.Paused;
                 return;
             }
             var couldPlay = await SetSource();
+            if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
             _lyricManager.GetSongLyric();
             _smtcManager.SetButtonsEnabled(true, true, true, true);
             if (!shouldStop && couldPlay)
@@ -307,6 +348,7 @@ public sealed partial class MusicPlayer : IDisposable
         }
         catch (Exception ex)
         {
+            if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
             // 这里以前是空的 catch, 出什么事都看不见
             _logger.ZLogInformation(ex, $"播放失败: {songToPlay?.Song?.Title ?? "(未知歌曲)"}");
             State.PlayState = MediaPlaybackState.Paused;
@@ -319,12 +361,15 @@ public sealed partial class MusicPlayer : IDisposable
     /// <returns></returns>
     private async Task<bool> SetSource()
     {
+        var requestVersion = Volatile.Read(ref _playRequestVersion);
         BarViewAvailabilityChanged?.Invoke(true);
         await RepairCurrentPathAsync();
+        if (requestVersion != Volatile.Read(ref _playRequestVersion)) return false;
         if (!await _audioEngine.LoadSongAsync())
         {
             return false;
         }
+        if (requestVersion != Volatile.Read(ref _playRequestVersion)) return false;
         _smtcManager.UpdateMediaInfo();
         await _smtcManager.SetCoverImageAndUpdateAsync();
         return true;
@@ -336,6 +381,9 @@ public sealed partial class MusicPlayer : IDisposable
     private async Task RepairCurrentPathAsync()
     {
         var current = State.CurrentSong;
+        var requestVersion = Volatile.Read(ref _playRequestVersion);
+        var queue = _queueManager.CurrentQueue;
+        var index = State.PlayQueueIndex;
         var path = current?.Path;
         // 在线歌曲不走这套：它的"路径"是有效期很短的直链，不存在只说明过期，不是被改名
         if (current is null || current.IsOnline || (File.Exists(path) && current.IsPlayAvailable))
@@ -363,12 +411,13 @@ public sealed partial class MusicPlayer : IDisposable
             return;
         }
         _logger.ZLogInformation($"当前歌曲路径失效, 已按库内同曲修复: {path} -> {match.Path}");
+        var detailed = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(match);
+        if (requestVersion != Volatile.Read(ref _playRequestVersion) || !ReferenceEquals(current, State.CurrentSong)) return;
         State.CurrentBriefSong = match;
-        State.CurrentSong = await IDetailedSongInfoBase.CreateDetailedSongInfoAsync(match);
-        var queue = _queueManager.CurrentQueue;
-        if (State.PlayQueueIndex >= 0 && State.PlayQueueIndex < queue.Count)
+        State.CurrentSong = detailed;
+        if (queue == _queueManager.CurrentQueue && index >= 0 && index < queue.Count)
         {
-            queue[State.PlayQueueIndex].Song = match;
+            queue[index].Song = match;
         }
     }
 
@@ -476,10 +525,15 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async Task Play()
     {
+        var requestVersion = Volatile.Read(ref _playRequestVersion);
         await RepairCurrentPathAsync();
-        if (await _audioEngine.PlayAsync())
+        if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+        var success = await _audioEngine.PlayAsync();
+        if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+        if (success)
         {
             RequestExtendedExecution();
+            _positionUpdateTimer?.Dispose();
             _positionUpdateTimer = new Timer(
                 UpdateTimerHandler,
                 null,
@@ -505,6 +559,8 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async Task Pause()
     {
+        var requestVersion = Interlocked.Increment(ref _playRequestVersion);
+        RefreshGaplessPlayRequestVersion(requestVersion);
         await _audioEngine.PauseAsync();
         ClearExtendedExecution();
         State.PlayState = MediaPlaybackState.Paused;
@@ -517,8 +573,15 @@ public sealed partial class MusicPlayer : IDisposable
     /// <summary>
     /// 停止
     /// </summary>
-    public async Task Stop()
+    public Task Stop()
     {
+        Interlocked.Increment(ref _playRequestVersion);
+        return StopCoreAsync();
+    }
+
+    private async Task StopCoreAsync()
+    {
+        InvalidateGapless();
         await _audioEngine.StopAsync();
         ClearExtendedExecution();
         State.PlayState = MediaPlaybackState.Paused;
@@ -534,13 +597,24 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     private async void UpdateTimerHandler(object? _)
     {
+        if (Interlocked.Exchange(ref _positionUpdateRunning, 1) != 0) return;
+        try
+        {
         if (!_updatable || State.PlayState != MediaPlaybackState.Playing)
         {
             return;
         }
+        await ConsumeGaplessTransitionAsync();
         await _audioEngine.UpdatePositionAsync();
         _lyricManager.UpdateCurrentLyric();
         _smtcManager.UpdateTimelinePosition();
+        await ScheduleGaplessPreparationAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogWarning(ex, $"更新播放进度时发生错误");
+        }
+        finally { Volatile.Write(ref _positionUpdateRunning, 0); }
     }
 
     /// <summary>
@@ -554,6 +628,7 @@ public sealed partial class MusicPlayer : IDisposable
             return;
         }
         _updatable = false;
+        InvalidateGapless();
         await _audioEngine.SetExclusiveModeAsync(
             isExclusive,
             State.PlayState == MediaPlaybackState.Playing
@@ -566,6 +641,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async void SkipBack10s()
     {
+        InvalidateGapless();
         _updatable = false;
         await _audioEngine.SkipBack10sAsync();
         _lyricManager.UpdateCurrentLyric();
@@ -577,6 +653,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async void SeekBySeconds(double seconds)
     {
+        InvalidateGapless();
         _updatable = false;
         await _audioEngine.SeekBySecondsAsync(seconds);
         _lyricManager.UpdateCurrentLyric();
@@ -588,6 +665,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public async void SkipForward30s()
     {
+        InvalidateGapless();
         _updatable = false;
         await _audioEngine.SkipForward30sAsync();
         _lyricManager.UpdateCurrentLyric();
@@ -616,6 +694,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// <param name="time"></param>
     public async void SetPositionByPercentage(double sliderValue)
     {
+        InvalidateGapless();
         State.CurrentPlayingTime = TimeSpan.FromMilliseconds(
             sliderValue * State.TotalPlayingTime.TotalMilliseconds / 100
         );
@@ -630,6 +709,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// <param name="time"></param>
     public async void LyricPositionUpdate(double time)
     {
+        InvalidateGapless();
         _updatable = false;
         State.CurrentPlayingTime = TimeSpan.FromMilliseconds(time);
         await _audioEngine.SetPositionAsync(time / 1000);
@@ -667,6 +747,7 @@ public sealed partial class MusicPlayer : IDisposable
 
     public async void Dispose()
     {
+        DisposeGapless();
         await Stop();
         _audioEngine.PlaybackEnded -= OnPlaybackEnded;
         _audioEngine.PlaybackFailed -= OnPlaybackFailed;

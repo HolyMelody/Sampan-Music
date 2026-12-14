@@ -78,5 +78,31 @@ public sealed partial class AudioEngine
             double band4,
             double band5
         );
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaePreloadSong", StringMarshalling = StringMarshalling.Utf16)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool PreloadSong(string path, [MarshalAs(UnmanagedType.Bool)] bool isOnline, [MarshalAs(UnmanagedType.Bool)] bool isExclusiveMode, double volume, double speed, long transitionId, double boundaryGapSeconds, double gainDb, out double totalSeconds);
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetPreloadGeneration")]
+        internal static partial void SetPreloadGeneration(long transitionId);
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeConsumePreloadedTransition")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool ConsumePreloadedTransition(out long transitionId, out double totalSeconds, out double gapMilliseconds);
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeCancelPreload")]
+        internal static partial void CancelPreload();
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeLoudnessOpen", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial nint LoudnessOpen(string path);
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeLoudnessRead")]
+        internal static partial int LoudnessRead(nint context);
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeLoudnessResult")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool LoudnessResult(nint context, out double integratedLufs, out double peakDbfs);
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeLoudnessClose")]
+        internal static partial void LoudnessClose(nint context);
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetNormalizationGain")]
+        internal static partial void SetNormalizationGain(double gainDb);
     }
 }
