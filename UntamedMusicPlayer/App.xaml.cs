@@ -45,6 +45,9 @@ public sealed partial class App : Application
 
     public App()
     {
+        CrashDiagnostics.Initialize();
+        UnhandledException += (_, args) =>
+            CrashDiagnostics.RecordException("winui-unhandled", args.Exception);
         InitializeComponent();
 
         // 初始化日志服务（必须在任何日志记录之前）

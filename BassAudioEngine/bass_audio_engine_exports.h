@@ -25,6 +25,7 @@ BAE_API int WINAPI BaeGetLastError();
 BAE_API BOOL WINAPI BaeIsLastErrorBusy();
 BAE_API BOOL WINAPI BaeGetOutputInfo(wchar_t *text, DWORD capacity);
 BAE_API void WINAPI BaeSetEqualizer(BOOL isOn, double band1, double band2, double band3, double band4, double band5);
+BAE_API void WINAPI BaeSetEqualizerEx(BOOL isOn, double band1, double band2, double band3, double band4, double band5, double preampDb, BOOL automaticHeadroom);
 BAE_API BOOL WINAPI BaePreloadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode, double volume, double speed, long long transitionId, double boundaryGapSeconds, double gainDb, double *totalSeconds);
 BAE_API void WINAPI BaeSetPreloadGeneration(long long transitionId);
 BAE_API BOOL WINAPI BaeConsumePreloadedTransition(long long *transitionId, double *totalSeconds, double *gapMilliseconds);

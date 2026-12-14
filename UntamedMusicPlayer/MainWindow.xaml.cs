@@ -668,7 +668,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         {
             var exePath =
                 Environment.ProcessPath
-                ?? Path.Combine(AppContext.BaseDirectory, "UntamedMusicPlayer.exe");
+                ?? Path.Combine(AppContext.BaseDirectory, "SampanMusic.exe");
             _ = TrayIconNative.ExtractIconEx(exePath, 0, out var largeIcon, out var smallIcon, 1);
             var iconHandle = smallIcon != nint.Zero ? smallIcon : largeIcon;
             if (iconHandle == nint.Zero)
@@ -812,8 +812,11 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         }
     }
 
-    private void ExitFromTray()
+    private void ExitFromTray(string reason = "tray-exit-requested")
     {
+        if (_isExitRequested) return;
+        CrashDiagnostics.Mark(reason);
+        CrashDiagnostics.Mark("exit-requested");
         _isExitRequested = true;
         _ = QuitAsync();
     }
@@ -835,6 +838,12 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         {
             _logger.ZLogInformation($"退出前保存数据失败: {ex.Message}");
         }
+        // Release the output endpoint before terminating; retain a bound when a
+        // network open is still occupying the serialized playback queue.
+        var audioCleanup = Data.MusicPlayer.DisposeAsync();
+        var completed = await Task.WhenAny(audioCleanup, Task.Delay(3000));
+        CrashDiagnostics.Mark(completed == audioCleanup ? "audio-cleanup-complete" : "audio-cleanup-timeout");
+        CrashDiagnostics.Mark("explicit-process-exit");
         Environment.Exit(0);
     }
 
@@ -844,7 +853,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     internal void RequestExitFromIsland()
     {
         Data.MiniPlayerWindow?.Close();
-        ExitFromTray();
+        ExitFromTray("island-exit-requested");
     }
 
     /// <summary>
@@ -969,6 +978,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
     /// <param name="args"></param>
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        CrashDiagnostics.Mark("window-closed");
         LoggingService.Shutdown();
     }
 

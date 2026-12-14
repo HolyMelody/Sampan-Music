@@ -93,6 +93,12 @@ public sealed partial class MusicPlayer : IDisposable
     /// </summary>
     public void RefreshEqualizer() => _audioEngine.RefreshEqualizer();
 
+    public void RefreshCoverIfCurrent(DetailedCloudOnlineSongInfo song)
+    {
+        if (ReferenceEquals(State.CurrentSong, song))
+            _ = _smtcManager.SetCoverImageAndUpdateAsync();
+    }
+
     /// <summary>
     /// 播放结束回调
     /// </summary>
@@ -137,7 +143,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// <summary>
     /// 播放不可用歌曲处理
     /// </summary>
-    private async Task HandleSongNotAvailableAsync(long requestVersion)
+    private async Task HandleSongNotAvailableAsync(long requestVersion, bool resumePlayback = true)
     {
         if (Interlocked.Exchange(ref _handlingFailureVersion, requestVersion) == requestVersion) return;
         try
@@ -158,7 +164,14 @@ public sealed partial class MusicPlayer : IDisposable
             }
             if (await _audioEngine.LoadSongAsync())
             {
-                if (requestVersion == Volatile.Read(ref _playRequestVersion)) await Play();
+                if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+                _lyricManager.GetSongLyric();
+                _smtcManager.SetButtonsEnabled(true, true, true, true);
+                _smtcManager.UpdateMediaInfo();
+                await _smtcManager.SetCoverImageAndUpdateAsync();
+                if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+                if (resumePlayback) await Play();
+                else State.PlayState = MediaPlaybackState.Paused;
                 return;
             }
         }
@@ -329,12 +342,16 @@ public sealed partial class MusicPlayer : IDisposable
             _logger.ZLogInformation($"准备播放: {State.CurrentSong.Title} | 可播={State.CurrentSong.IsPlayAvailable} | 在线={State.CurrentSong.IsOnline}（流地址已隐藏）");
             if (!State.CurrentSong.IsPlayAvailable)
             {
-                _ = HandleSongNotAvailableAsync(requestVersion);
-                State.PlayState = MediaPlaybackState.Paused;
+                await HandleSongNotAvailableAsync(requestVersion, !shouldStop);
                 return;
             }
             var couldPlay = await SetSource();
             if (requestVersion != Volatile.Read(ref _playRequestVersion)) return;
+            if (!couldPlay && _audioEngine.LastLoadCanRetryOnlineSourceFailure)
+            {
+                await HandleSongNotAvailableAsync(requestVersion, !shouldStop);
+                return;
+            }
             _lyricManager.GetSongLyric();
             _smtcManager.SetButtonsEnabled(true, true, true, true);
             if (!shouldStop && couldPlay)
@@ -745,20 +762,44 @@ public sealed partial class MusicPlayer : IDisposable
         await _queueManager.SaveStateAsync();
     }
 
-    public async void Dispose()
+    private readonly object _disposeGate = new();
+    private Task? _disposeTask;
+
+    public void Dispose() => _ = DisposeAsync();
+
+    public Task DisposeAsync()
     {
-        DisposeGapless();
-        await Stop();
+        lock (_disposeGate) return _disposeTask ??= DisposeCoreAsync();
+    }
+
+    private async Task DisposeCoreAsync()
+    {
         _audioEngine.PlaybackEnded -= OnPlaybackEnded;
         _audioEngine.PlaybackFailed -= OnPlaybackFailed;
-        _audioEngine.Dispose();
-        _queueManager.OnPlayQueueEmpty -= ClearPlayQueue;
-        _queueManager.OnCurrentSongRemoved -= OnCurrentSongRemoved;
-        _smtcManager.ButtonPressed -= OnSMTCButtonPressed;
-        _smtcManager.PlaybackPositionChangeRequested -= OnSMTCPlaybackPositionChangeRequested;
-        _smtcManager.Dispose();
-        ClearExtendedExecution();
-        GC.SuppressFinalize(this);
+        try
+        {
+            DisposeGapless();
+            await Stop();
+        }
+        catch (Exception ex)
+        {
+            CrashDiagnostics.RecordException("player-stop-failed", ex);
+        }
+        await _audioEngine.DisposeAsync();
+        try
+        {
+            _queueManager.OnPlayQueueEmpty -= ClearPlayQueue;
+            _queueManager.OnCurrentSongRemoved -= OnCurrentSongRemoved;
+            _smtcManager.ButtonPressed -= OnSMTCButtonPressed;
+            _smtcManager.PlaybackPositionChangeRequested -= OnSMTCPlaybackPositionChangeRequested;
+            _smtcManager.Dispose();
+            ClearExtendedExecution();
+            GC.SuppressFinalize(this);
+        }
+        catch (Exception ex)
+        {
+            CrashDiagnostics.RecordException("player-cleanup-failed", ex);
+        }
     }
 
     private async void RequestExtendedExecution()

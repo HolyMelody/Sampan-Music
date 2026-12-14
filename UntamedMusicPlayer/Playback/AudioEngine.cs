@@ -34,9 +34,11 @@ public sealed partial class AudioEngine : IDisposable
     // 专用播放线程相关
     private readonly Thread _playbackThread;
     private readonly BlockingCollection<Action> _taskQueue;
-    private readonly CancellationTokenSource _cancellationTokenSource;
+    private readonly object _queueGate = new();
+    private Task? _disposeTask;
     private volatile bool _isDisposed = false;
     private bool _hasLoadedSong = false;
+    private int _lastLoadCanRetrySourceFailure;
     private double _lastAppliedSpeed = 1.0;
     private long _streamVersion;
 
@@ -49,7 +51,6 @@ public sealed partial class AudioEngine : IDisposable
 
         // 初始化任务队列和取消令牌
         _taskQueue = new(new ConcurrentQueue<Action>());
-        _cancellationTokenSource = new CancellationTokenSource();
 
         // 创建并启动专用播放线程
         _playbackThread = new Thread(PlaybackThreadProc)
@@ -65,9 +66,20 @@ public sealed partial class AudioEngine : IDisposable
 
     private async void InitializeAsync()
     {
-        await ExecuteOnPlaybackThreadAsync(InitializeBass);
-        _state.PropertyChanged += OnStateChanged;
-        InitializeLoudness();
+        try
+        {
+            await ExecuteOnPlaybackThreadAsync(InitializeBass);
+            lock (_queueGate)
+            {
+                if (_isDisposed) return;
+                _state.PropertyChanged += OnStateChanged;
+                InitializeLoudness();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogError(ex, $"音频引擎初始化失败");
+        }
     }
 
     /// <summary>
@@ -77,7 +89,8 @@ public sealed partial class AudioEngine : IDisposable
     {
         try
         {
-            foreach (var task in _taskQueue.GetConsumingEnumerable(_cancellationTokenSource.Token))
+            // CompleteAdding drains all accepted work before the final native cleanup.
+            foreach (var task in _taskQueue.GetConsumingEnumerable())
             {
                 try
                 {
@@ -97,29 +110,7 @@ public sealed partial class AudioEngine : IDisposable
     /// </summary>
     private Task ExecuteOnPlaybackThreadAsync(Action action)
     {
-        if (_isDisposed)
-        {
-            return Task.CompletedTask;
-        }
-        if (Thread.CurrentThread == _playbackThread)
-        {
-            action();
-            return Task.CompletedTask;
-        }
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _taskQueue.Add(() =>
-        {
-            try
-            {
-                action();
-                tcs.SetResult();
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
-        return tcs.Task;
+        return ExecuteOnPlaybackThreadAsync(() => { action(); return true; });
     }
 
     /// <summary>
@@ -127,85 +118,24 @@ public sealed partial class AudioEngine : IDisposable
     /// </summary>
     private Task<T> ExecuteOnPlaybackThreadAsync<T>(Func<T> func)
     {
-        if (_isDisposed)
-        {
-            return Task.FromResult(default(T)!);
-        }
         if (Thread.CurrentThread == _playbackThread)
         {
-            return Task.FromResult(func());
+            if (_isDisposed) return Task.FromResult(default(T)!);
+            try { return Task.FromResult(func()); }
+            catch (Exception ex) { return Task.FromException<T>(ex); }
         }
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _taskQueue.Add(() =>
+        // Admission and CompleteAdding share this lock: accepted work always has
+        // a consumer, and submissions after shutdown never call a disposed queue.
+        lock (_queueGate)
         {
-            try
+            if (_isDisposed) return Task.FromResult(default(T)!);
+            _taskQueue.Add(() =>
             {
-                var result = func();
-                tcs.SetResult(result);
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
-        return tcs.Task;
-    }
-
-    /// <summary>
-    /// 在播放线程上异步执行异步操作
-    /// </summary>
-    private Task ExecuteOnPlaybackThreadAsync(Func<Task> func)
-    {
-        if (_isDisposed)
-        {
-            return Task.CompletedTask;
+                try { tcs.SetResult(func()); }
+                catch (Exception ex) { tcs.SetException(ex); }
+            });
         }
-        if (Thread.CurrentThread == _playbackThread)
-        {
-            return func();
-        }
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _taskQueue.Add(async () =>
-        {
-            try
-            {
-                await func();
-                tcs.SetResult();
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
-        return tcs.Task;
-    }
-
-    /// <summary>
-    /// 在播放线程上异步执行异步操作并等待结果
-    /// </summary>
-    private Task<T> ExecuteOnPlaybackThreadAsync<T>(Func<Task<T>> func)
-    {
-        if (_isDisposed)
-        {
-            return Task.FromResult(default(T)!);
-        }
-        if (Thread.CurrentThread == _playbackThread)
-        {
-            return func();
-        }
-        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _taskQueue.Add(async () =>
-        {
-            try
-            {
-                var result = await func();
-                tcs.SetResult(result);
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
         return tcs.Task;
     }
 
@@ -280,6 +210,7 @@ public sealed partial class AudioEngine : IDisposable
         var version = Interlocked.Increment(ref _streamVersion);
         return ExecuteOnPlaybackThreadAsync(() =>
         {
+            Volatile.Write(ref _lastLoadCanRetrySourceFailure, 0);
             if (version != Volatile.Read(ref _streamVersion) || !ReferenceEquals(song, _state.CurrentSong)) return false;
             _hasLoadedSong = false;
             if (_state.CurrentSong is null)
@@ -303,13 +234,17 @@ public sealed partial class AudioEngine : IDisposable
 
             if (!success)
             {
-                if (NativeMethods.IsLastErrorBusy())
+                var error = NativeMethods.GetLastError();
+                InvalidateUnreadableCache(song, cacheHit, error);
+                if (error == 46)
                 {
                     _logger.PlaybackDeviceBusy();
                     return false;
                 }
+                Volatile.Write(ref _lastLoadCanRetrySourceFailure,
+                    song.IsOnline && (IsRetryableOnlineSourceError(error) || cacheHit && error == 6) ? 1 : 0);
                 _logger.ZLogInformation(
-                    $"创建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}, 在线={song.IsOnline}（流地址已隐藏）"
+                    $"创建Bass流失败, 错误码: {error}, 歌曲: {song.Title}, 在线={song.IsOnline}（流地址已隐藏）"
                 );
                 return false;
             }
@@ -390,6 +325,9 @@ public sealed partial class AudioEngine : IDisposable
         });
     }
 
+    internal bool LastLoadCanRetryOnlineSourceFailure =>
+        Volatile.Read(ref _lastLoadCanRetrySourceFailure) != 0;
+
     /// <summary>
     /// 暂停
     /// </summary>
@@ -448,6 +386,7 @@ public sealed partial class AudioEngine : IDisposable
 
     private bool LoadCurrentSongOnPlaybackThread()
     {
+        Volatile.Write(ref _lastLoadCanRetrySourceFailure, 0);
         Interlocked.Increment(ref _streamVersion);
         var song = _state.CurrentSong;
         if (song is null)
@@ -468,7 +407,12 @@ public sealed partial class AudioEngine : IDisposable
         );
         if (!success)
         {
-            _logger.ZLogInformation($"倍速切换后重建Bass流失败, 错误码: {NativeMethods.GetLastError()}, 歌曲: {song.Title}");
+            var error = NativeMethods.GetLastError();
+            InvalidateUnreadableCache(song, cacheHit, error);
+            if (error != 46)
+                Volatile.Write(ref _lastLoadCanRetrySourceFailure,
+                    song.IsOnline && (IsRetryableOnlineSourceError(error) || cacheHit && error == 6) ? 1 : 0);
+            _logger.ZLogInformation($"倍速切换后重建Bass流失败, 错误码: {error}, 歌曲: {song.Title}");
             return false;
         }
 
@@ -481,11 +425,23 @@ public sealed partial class AudioEngine : IDisposable
         return true;
     }
 
+    internal static bool IsRetryableOnlineSourceError(int error) =>
+        error is 2 or 40 or 41 or 44;
+
     private (string Path, bool IsOnline, bool CacheHit) ResolvePlaybackSource(UntamedMusicPlayer.Contracts.Models.IDetailedSongInfoBase song)
     {
         if (song.IsOnline && OnlinePlaybackCache.TryGetCachedPath(song, AudioQualityService.Level, out var cachedPath))
             return (cachedPath, false, true);
         return (song.Path, song.IsOnline, false);
+    }
+
+    private static void InvalidateUnreadableCache(UntamedMusicPlayer.Contracts.Models.IDetailedSongInfoBase song, bool cacheHit, int error)
+    {
+        // Device contention and output-format failures must not erase valid media.
+        // BASS file-open/file-format/codec errors allow the normal online retry to
+        // resolve a fresh URL and refill a damaged or no-longer-readable entry.
+        if (cacheHit && error is 2 or 6 or 41 or 44)
+            OnlinePlaybackCache.Invalidate(song, AudioQualityService.Level);
     }
 
     /// <summary>
@@ -631,13 +587,15 @@ public sealed partial class AudioEngine : IDisposable
         try
         {
             var bands = Settings.EqualizerBands;
-            NativeMethods.SetEqualizer(
+            NativeMethods.SetEqualizerEx(
                 Settings.IsEqualizerOn ? 1 : 0,
                 bands[0],
                 bands[1],
                 bands[2],
                 bands[3],
-                bands[4]
+                bands[4],
+                Settings.EqualizerPreampDb,
+                Settings.EqualizerAutoHeadroom ? 1 : 0
             );
         }
         catch (Exception ex)
@@ -646,40 +604,57 @@ public sealed partial class AudioEngine : IDisposable
         }
     });
 
-    public async void Dispose()
+    public void Dispose() => _ = DisposeAsync();
+
+    public Task DisposeAsync()
     {
-        if (_isDisposed)
+        lock (_queueGate)
         {
-            return;
+            if (_disposeTask is not null) return _disposeTask;
+            _isDisposed = true;
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _disposeTask = FinishQueueDisposalAsync(completion.Task);
+            _state.PropertyChanged -= OnStateChanged;
+            try { ShutdownLoudness(); }
+            catch (Exception ex) { _logger.ZLogError(ex, $"响度扫描关闭失败"); }
+
+            // This is the last admitted task. The consumer drains all previously
+            // accepted work before releasing native streams and callback roots.
+            _taskQueue.Add(() =>
+            {
+                try
+                {
+                    FreeStreams();
+                    NativeMethods.SetCallbacks(null, null);
+                    NativeMethods.Shutdown();
+                    _playbackEndedNativeCallback = null;
+                    _playbackFailedNativeCallback = null;
+                }
+                catch (Exception ex)
+                {
+                    _logger.ZLogError(ex, $"音频引擎关闭失败");
+                }
+                finally { completion.TrySetResult(); }
+            });
+            _taskQueue.CompleteAdding();
         }
-
-        _state.PropertyChanged -= OnStateChanged;
-        ShutdownLoudness();
-
-        await ExecuteOnPlaybackThreadAsync(() =>
-        {
-            FreeStreams();
-            NativeMethods.SetCallbacks(null, null);
-            NativeMethods.Shutdown();
-            _playbackEndedNativeCallback = null;
-            _playbackFailedNativeCallback = null;
-        });
-
-        _isDisposed = true;
-
-        // 停止播放线程
-        _cancellationTokenSource.Cancel();
-        _taskQueue.CompleteAdding();
-
-        // 等待线程完成（最多等待2秒）
-        if (!_playbackThread.Join(TimeSpan.FromSeconds(2)))
-        {
-            _logger.ZLogWarning($"播放线程未能在2秒内完成");
-        }
-
-        _taskQueue.Dispose();
-        _cancellationTokenSource.Dispose();
 
         GC.SuppressFinalize(this);
+        return _disposeTask;
+    }
+
+    private async Task FinishQueueDisposalAsync(Task nativeCleanup)
+    {
+        try
+        {
+            await nativeCleanup.ConfigureAwait(false);
+            // Do not dispose the collection while the enumerator still owns it.
+            await Task.Run(() => _playbackThread.Join()).ConfigureAwait(false);
+            _taskQueue.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogError(ex, $"播放队列关闭失败");
+        }
     }
 }

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <condition_variable>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
@@ -39,12 +40,15 @@ namespace
 		bool pluginsLoaded{};
 		bool exclusiveMode{};
 		float currentVolume{1.0F};
-		BassAudioEngineCallback playbackEndedCallback{};
-		BassAudioEngineCallback playbackFailedCallback{};
+		std::atomic<BassAudioEngineCallback> playbackEndedCallback{};
+		std::atomic<BassAudioEngineCallback> playbackFailedCallback{};
 		bool eqEnabled{};
 		std::array<float, 5> eqGains{};	  // dB, 依次 62 / 250 / 1000 / 4000 / 16000 Hz
 		HSTREAM eqOwner{};				  // 效果器挂在哪个流上
 		std::array<HFX, 5> eqHandles{};	  // 五段效果器句柄
+		HFX eqPreampHandle{};
+		double eqPreampDb{};
+		bool eqAutoHeadroom{true};
 	};
 
 	EngineState g_engine{};
@@ -77,6 +81,34 @@ namespace
 	constexpr int _stallGiveUpSeconds = 12;
 	std::atomic<bool> g_stallWatch{false};
 	std::atomic<unsigned long long> g_stallGeneration{0};
+	std::atomic<bool> g_shuttingDown{false};
+	std::mutex g_stallWorkersMutex{};
+	std::condition_variable g_stallWorkersFinished{};
+	unsigned int g_stallWorkers{};
+	unsigned int g_nativeCallbacks{};
+	std::mutex g_lifecycleMutex{};
+
+	void InvokePlaybackCallbackSafely(BassAudioEngineCallback callback) noexcept
+	{
+		if (callback == nullptr) return;
+		{
+			const std::lock_guard lock{g_stallWorkersMutex};
+			if (g_shuttingDown.load(std::memory_order_acquire)) return;
+			++g_nativeCallbacks;
+		}
+		try { callback(); }
+		catch (...) { /* Exceptions must not unwind through BASS native callbacks. */ }
+		const std::lock_guard lock{g_stallWorkersMutex};
+		--g_nativeCallbacks;
+		g_stallWorkersFinished.notify_all();
+	}
+
+	void FinishStallWorker() noexcept
+	{
+		const std::lock_guard lock{g_stallWorkersMutex};
+		--g_stallWorkers;
+		g_stallWorkersFinished.notify_all();
+	}
 
 	// -----------------------------------------------------------------
 	// Utility: application directory for plugin loading
@@ -183,25 +215,20 @@ namespace
 			}
 		}
 		const BassAudioEngineCallback callback = g_engine.playbackEndedCallback;
-		if (callback != nullptr) [[likely]]
-		{
-			callback();
-		}
+		InvokePlaybackCallbackSafely(callback);
 	}
 
 	void CALLBACK OnPlaybackFailedSync(HSYNC, DWORD, DWORD, void *)
 	{
 		const BassAudioEngineCallback callback = g_engine.playbackFailedCallback;
-		if (callback != nullptr) [[likely]]
-		{
-			callback();
-		}
+		InvokePlaybackCallbackSafely(callback);
 	}
 
 	// BASS_SYNC_STALL: data == 0 means stalled; data == 1 means resumed.
 	// 停住时先观察一段时间, 期间有进度就当没事, 一直没进度才报失败.
 	void CALLBACK OnStallSync(HSYNC, DWORD channel, DWORD data, void *)
 	{
+		if (g_shuttingDown.load(std::memory_order_acquire)) return;
 		if (data != 0)
 		{
 			g_stallWatch = false;
@@ -216,37 +243,53 @@ namespace
 
 		const auto generation = ++g_stallGeneration;
 		const QWORD startPosition = BASS_ChannelGetPosition(channel, BASS_POS_BYTE);
-		std::thread([startPosition, channel, generation]
+		// Register before starting the thread. Shutdown closes this gate before it
+		// waits, so no detached worker can outlive the managed callback roots.
+		const std::lock_guard workerLock{g_stallWorkersMutex};
+		if (g_shuttingDown.load(std::memory_order_acquire))
+		{
+			g_stallWatch = false;
+			return;
+		}
+		++g_stallWorkers;
+		try
+		{
+			std::thread([startPosition, channel, generation]() noexcept
+			{
+				struct WorkerCompletion final { ~WorkerCompletion() { FinishStallWorker(); } } completion;
+				try
+				{
+					for (int i = 0; i < _stallGiveUpSeconds * 2; ++i)
 					{
-						for (int i = 0; i < _stallGiveUpSeconds * 2; ++i)
+						std::this_thread::sleep_for(std::chrono::milliseconds(500));
+						const std::lock_guard lock{g_engineMutex};
+						if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel) return;
+						const QWORD position = BASS_ChannelGetPosition(channel, BASS_POS_BYTE);
+						if (position != startPosition)
 						{
-							std::this_thread::sleep_for(std::chrono::milliseconds(500));
-							const std::lock_guard lock{g_engineMutex};
-							if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel)
-							{
-								return;
-							}
-							const QWORD position = BASS_ChannelGetPosition(channel, BASS_POS_BYTE);
-							if (position != startPosition)
-							{
-								g_stallWatch = false;
-								return;
-							}
-						}
-
-						BassAudioEngineCallback callback{};
-						{
-							const std::lock_guard lock{g_engineMutex};
-							if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel) return;
 							g_stallWatch = false;
-							callback = g_engine.playbackFailedCallback;
+							return;
 						}
-						if (callback != nullptr)
-						{
-							callback();
-						}
-					})
-			.detach();
+					}
+
+					BassAudioEngineCallback callback{};
+					{
+						const std::lock_guard lock{g_engineMutex};
+						if (!g_stallWatch.load() || generation != g_stallGeneration.load() || g_engine.activeHandle != channel) return;
+						g_stallWatch = false;
+						callback = g_engine.playbackFailedCallback;
+					}
+					InvokePlaybackCallbackSafely(callback);
+				}
+				catch (...) { g_stallWatch = false; }
+			}).detach();
+		}
+		catch (...)
+		{
+			--g_stallWorkers;
+			g_stallWatch = false;
+			g_stallWorkersFinished.notify_all();
+		}
 	}
 
 	// -----------------------------------------------------------------
@@ -391,12 +434,14 @@ namespace
 		// Remove FX while their owner still exists; a reused BASS handle must never inherit stale FX ids.
 		if (g_engine.eqOwner != 0)
 		{
+			if (g_engine.eqPreampHandle != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.eqPreampHandle);
 			for (const HFX fx : g_engine.eqHandles)
 			{
 				if (fx != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, fx);
 			}
 		}
 		g_engine.eqHandles.fill(0);
+		g_engine.eqPreampHandle = 0;
 		g_engine.eqOwner = 0;
 
 		if (BASS_WASAPI_IsStarted())
@@ -514,6 +559,11 @@ namespace
 	{
 		if (g_engine.eqOwner != 0)
 		{
+			if (g_engine.eqPreampHandle != 0)
+			{
+				BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.eqPreampHandle);
+				g_engine.eqPreampHandle = 0;
+			}
 			for (auto &handle : g_engine.eqHandles)
 			{
 				if (handle != 0)
@@ -544,6 +594,25 @@ namespace
 		}
 
 		g_engine.eqOwner = target;
+		double reserve = 0;
+		if (g_engine.eqAutoHeadroom)
+		{
+			// Upper bound for the cascade: reserve the sum of positive band gains,
+			// including overlap, rather than promising that the tallest band is safe.
+			for (const float gain : g_engine.eqGains) reserve += (std::max)(0.0F, gain);
+		}
+		const double preampDb = (std::min)(g_engine.eqPreampDb, -reserve);
+		if (preampDb < -0.0001)
+		{
+			g_engine.eqPreampHandle = BASS_ChannelSetFX(target, BASS_FX_BFX_VOLUME, 10);
+			if (g_engine.eqPreampHandle != 0)
+			{
+				BASS_BFX_VOLUME level{};
+				level.lChannel = 0;
+				level.fVolume = static_cast<float>(std::pow(10.0, preampDb / 20.0));
+				BASS_FXSetParameters(g_engine.eqPreampHandle, &level);
+			}
+		}
 		for (int i = 0; i < 5; i++)
 		{
 			const float gain = g_engine.eqGains[i];
@@ -651,24 +720,37 @@ void WINAPI BaeSetCallbacks(BassAudioEngineCallback playbackEndedCallback, BassA
 
 BOOL WINAPI BaeInitialize()
 {
+	const std::lock_guard lifecycleLock{g_lifecycleMutex};
 	const std::lock_guard lock{g_engineMutex};
+	g_shuttingDown.store(false, std::memory_order_release);
 	return EnsureBassInitialized() ? TRUE : FALSE;
 }
 
 void WINAPI BaeShutdown()
 {
-	const std::lock_guard lock{g_engineMutex};
-
-	FreeStreamsUnsafe();
-
-	if (g_engine.bassInitialized) [[likely]]
+	const std::lock_guard lifecycleLock{g_lifecycleMutex};
 	{
-		BASS_Free();
-		g_engine.bassInitialized = false;
+		const std::lock_guard workersLock{g_stallWorkersMutex};
+		g_shuttingDown.store(true, std::memory_order_release);
 	}
+	{
+		const std::lock_guard lock{g_engineMutex};
 
-	g_engine.playbackEndedCallback = nullptr;
-	g_engine.playbackFailedCallback = nullptr;
+		FreeStreamsUnsafe();
+
+		if (g_engine.bassInitialized) [[likely]]
+		{
+			BASS_Free();
+			g_engine.bassInitialized = false;
+		}
+
+		g_engine.playbackEndedCallback = nullptr;
+		g_engine.playbackFailedCallback = nullptr;
+	}
+	// Workers may be waiting to acquire g_engineMutex; never wait while holding it.
+	// Also drain callbacks which copied a delegate before SetCallbacks cleared it.
+	std::unique_lock workersLock{g_stallWorkersMutex};
+	g_stallWorkersFinished.wait(workersLock, [] { return g_stallWorkers == 0 && g_nativeCallbacks == 0; });
 }
 
 BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode, double volume, double speed, double *totalSeconds)
@@ -1011,6 +1093,11 @@ BOOL WINAPI BaeIsLastErrorBusy()
 
 void WINAPI BaeSetEqualizer(BOOL isOn, double band1, double band2, double band3, double band4, double band5)
 {
+	BaeSetEqualizerEx(isOn, band1, band2, band3, band4, band5, 0, FALSE);
+}
+
+void WINAPI BaeSetEqualizerEx(BOOL isOn, double band1, double band2, double band3, double band4, double band5, double preampDb, BOOL automaticHeadroom)
+{
 	const std::lock_guard lock{g_engineMutex};
 
 	g_engine.eqEnabled = isOn ? true : false;
@@ -1021,6 +1108,10 @@ void WINAPI BaeSetEqualizer(BOOL isOn, double band1, double band2, double band3,
 		static_cast<float>(band4),
 		static_cast<float>(band5),
 	};
+	for (float &gain : g_engine.eqGains)
+		gain = std::isfinite(gain) ? (std::max)(-12.0F, (std::min)(12.0F, gain)) : 0.0F;
+	g_engine.eqPreampDb = std::isfinite(preampDb) ? (std::max)(-24.0, (std::min)(0.0, preampDb)) : 0.0;
+	g_engine.eqAutoHeadroom = automaticHeadroom != FALSE;
 
 	ApplyEqualizerUnsafe();
 }

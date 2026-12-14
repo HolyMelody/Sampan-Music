@@ -4,6 +4,7 @@ using Microsoft.UI.Dispatching;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.Models;
+using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
 using Windows.Media;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
@@ -25,7 +26,9 @@ public sealed partial class SMTCManager : IDisposable
     /// <summary>
     /// 用于SMTC显示封面图片的流
     /// </summary>
-    private static InMemoryRandomAccessStream? _currentCoverStream = null!;
+    private InMemoryRandomAccessStream? _currentCoverStream;
+    private long _coverRequestVersion;
+    private bool _isDisposed;
 
     /// <summary>
     /// SMTC控件
@@ -71,6 +74,17 @@ public sealed partial class SMTCManager : IDisposable
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SharedPlaybackState.CurrentSong))
+        {
+            Interlocked.Increment(ref _coverRequestVersion);
+            var previousStream = _currentCoverStream;
+            _currentCoverStream = null;
+            _displayUpdater.Thumbnail = RandomAccessStreamReference.CreateFromUri(
+                new Uri("ms-appx:///Assets/NoCover.png")
+            );
+            _displayUpdater.Update();
+            previousStream?.Dispose();
+        }
         if (
             e.PropertyName
             is nameof(SharedPlaybackState.RepeatMode)
@@ -167,53 +181,60 @@ public sealed partial class SMTCManager : IDisposable
     /// <param name="song">当前歌曲</param>
     public async Task SetCoverImageAndUpdateAsync()
     {
-        var song = _state.CurrentSong!;
+        if (_isDisposed) return;
+        var song = _state.CurrentSong;
+        var requestVersion = Interlocked.Increment(ref _coverRequestVersion);
         var defaultCoverUri = new Uri("ms-appx:///Assets/NoCover.png");
-
-        if (song.Cover is null) // 没有封面时使用默认图片
-        {
-            _displayUpdater.Thumbnail = RandomAccessStreamReference.CreateFromUri(defaultCoverUri);
-            _displayUpdater.Update();
-            return;
-        }
-
+        InMemoryRandomAccessStream? nextStream = null;
+        var thumbnail = RandomAccessStreamReference.CreateFromUri(defaultCoverUri);
         try
         {
-            if (song.IsOnline) // 在线歌曲:直接使用 URL
+            byte[]? coverBuffer = song switch
+            {
+                DetailedCloudOnlineSongInfo cloud => cloud.CoverBuffer,
+                DetailedLocalSongInfo local => local.CoverBuffer,
+                _ => null,
+            };
+            if (coverBuffer is { Length: > 0 })
+            {
+                // Use the exact bytes successfully decoded by the app instead of
+                // asking the shell to fetch an authenticated/expiring URL again.
+                nextStream = new InMemoryRandomAccessStream();
+                await nextStream.WriteAsync(coverBuffer.AsBuffer());
+                nextStream.Seek(0);
+                thumbnail = RandomAccessStreamReference.CreateFromStream(nextStream);
+            }
+            else if (song?.IsOnline == true && song.Cover is not null)
             {
                 var coverPath = (song as IDetailedOnlineSongInfo)?.CoverPath;
-                _displayUpdater.Thumbnail = coverPath is not null
-                    ? RandomAccessStreamReference.CreateFromUri(new Uri(coverPath))
-                    : RandomAccessStreamReference.CreateFromUri(defaultCoverUri);
-            }
-            else // 本地歌曲:从byte[]加载
-            {
-                var localSong = song as DetailedLocalSongInfo;
-                if (localSong?.CoverBuffer is not null)
-                {
-                    _currentCoverStream?.Dispose();
-                    _currentCoverStream = new InMemoryRandomAccessStream();
-                    await _currentCoverStream.WriteAsync(localSong.CoverBuffer.AsBuffer());
-                    _currentCoverStream.Seek(0);
-                    _displayUpdater.Thumbnail = RandomAccessStreamReference.CreateFromStream(
-                        _currentCoverStream
-                    );
-                }
-                else
-                {
-                    _displayUpdater.Thumbnail = RandomAccessStreamReference.CreateFromUri(
-                        defaultCoverUri
-                    );
-                }
+                if (Uri.TryCreate(coverPath, UriKind.Absolute, out var coverUri))
+                    thumbnail = RandomAccessStreamReference.CreateFromUri(coverUri);
             }
         }
         catch
         {
-            _displayUpdater.Thumbnail = RandomAccessStreamReference.CreateFromUri(defaultCoverUri);
+            nextStream?.Dispose();
+            nextStream = null;
+            thumbnail = RandomAccessStreamReference.CreateFromUri(defaultCoverUri);
         }
-        finally
+        if (_isDisposed || requestVersion != Volatile.Read(ref _coverRequestVersion)
+            || !ReferenceEquals(song, _state.CurrentSong))
         {
+            nextStream?.Dispose();
+            return;
+        }
+        var oldStream = _currentCoverStream;
+        try
+        {
+            _displayUpdater.Thumbnail = thumbnail;
             _displayUpdater.Update();
+            _currentCoverStream = nextStream;
+            oldStream?.Dispose();
+        }
+        catch
+        {
+            // Shell media controls can disappear while a background cover request completes.
+            nextStream?.Dispose();
         }
     }
 
@@ -228,6 +249,8 @@ public sealed partial class SMTCManager : IDisposable
 
     public void Dispose()
     {
+        _isDisposed = true;
+        Interlocked.Increment(ref _coverRequestVersion);
         _systemControls.ButtonPressed -= OnSystemControlsButtonPressed;
         _state.PropertyChanged -= OnStateChanged;
         _currentCoverStream?.Dispose();

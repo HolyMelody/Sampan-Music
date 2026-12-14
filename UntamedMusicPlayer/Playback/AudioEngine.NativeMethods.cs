@@ -79,6 +79,11 @@ public sealed partial class AudioEngine
             double band5
         );
 
+        [DllImport(NativeLibraryName, EntryPoint = "BaeSetEqualizerEx")]
+        internal static extern void SetEqualizerEx(
+            int isOn, double band1, double band2, double band3, double band4, double band5,
+            double preampDb, int automaticHeadroom);
+
         [LibraryImport(NativeLibraryName, EntryPoint = "BaePreloadSong", StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool PreloadSong(string path, [MarshalAs(UnmanagedType.Bool)] bool isOnline, [MarshalAs(UnmanagedType.Bool)] bool isExclusiveMode, double volume, double speed, long transitionId, double boundaryGapSeconds, double gainDb, out double totalSeconds);
