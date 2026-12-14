@@ -1,6 +1,6 @@
 # Online cache and playlist verification
 
-Date: 2026-12-14 (Asia/Shanghai). This batch is uncommitted and awaits the main integration build and separate commit.
+Date: 2026-12-14 (Asia/Shanghai). Delivered in commit `4dd44d23532eacbc8991d7f3db34834d4c64489d`.
 
 ## MODIFIED
 
@@ -43,26 +43,25 @@ Key raw output from the final run (7 lines, below the 40-line limit):
 {"test":"cancel-slow-incomplete","pass":true,"detail":{"stopped":true,"cancelMilliseconds":11.1694,"partialFiles":0}}
 ```
 
-Not run: real external source or weak-network playback; natural three-minute timeout; authenticated cover download; full WinUI favorites/playlist restart and navigation; BASS decoding of real non-WAV cache hits. No user settings or real logs were read. No player was launched and no audio was output. The final application build and product commits are owned by the main integration pass.
+Not run: real external source or weak-network playback; natural three-minute timeout; authenticated cover download; full WinUI favorites/playlist restart and navigation; BASS decoding of real non-WAV cache hits. Full application build and the EQ controls/outside-click UI checks are recorded in the delivery report. No user settings or real logs were read by this isolated harness.
 
 Tracked-diff credential-literal scan used three patterns over unstaged and staged tracked diffs and found 0/0/0 matches. The negative-control credentials in the harness are synthetic and deliberately fake.
 
 ### UI and scope review findings
 
-- Favorites navigation may retain a stale `DataContext`: `ShellPage.xaml.cs` loads the navigation item's `DataContext` from `PlaylistLibrary.Favorites`, while the playlist-library load is asynchronous; the `HavePlaylistMessage` handler refreshes playlist children but not the favorites item. A newly created favorites object could be replaced by the object loaded from storage. Rebind the favorites item after library load and before invoking it.
-- The favorites item explicitly assigns localized content with `"Shell_Favorites".GetLocalized()`, while both resource files define only `Shell_Favorites.Content`; `ResourceExtensions.GetLocalized()` calls `ResourceLoader.GetString(resourceKey)` verbatim and has no `.Content` fallback. That assignment therefore cannot return the translated label and can overwrite the XAML `x:Uid` label with an empty value or a resource lookup failure. Remove the redundant assignment and let `x:Uid` provide the content.
-- `SettingsViewModel` exposes the normalization toggle, but `SettingsPage.xaml` has no binding to it. The EQ dialog does expose a normalization toggle; discoverability still needs a live UI check.
-- The outside-click handler is attached to `XamlRoot.Content`, while `ContentDialog` is hosted in a popup. Static inspection cannot establish that clicks on the smoke layer route through that root. Confirm outside-click dismissal and the visible close button in the live app.
+- Favorites navigation is rebound from `Data.PlaylistLibrary.Favorites` in the `HavePlaylistMessage` handler after playlist-library loading.
+- The redundant localization assignment was removed; the favorites label uses the `Shell_Favorites` XAML `x:Uid` resources.
+- The normalization toggle is available in the EQ dialog. Live UIA/screenshot verification confirmed the EQ and normalization controls, the visible close button, and outside-click dismissal.
 - `MiniPlayerWindow.xaml` and `RootPlayBarView.xaml` have no diff from HEAD. `MiniPlayerWindow.xaml.cs` still defines 372×110 DIP; the two-row content and three-column bottom row `*/Auto/Auto` are present. Static inspection does not prove the hover swap or two lyric lines visually.
 - Search behavior was not changed.
 
 ### Follow-up read-only review of the current playback/gapless changes
 
 - The main thread has addressed the pause/version mismatch identified during review: `Pause()` now updates `PlayRequestVersion` on both current and retired plans before awaiting the native pause. In the ordinary pause/resume path, a prepared handoff remains eligible for consumption.
-- One remaining boundary needs a decision: `ConsumeGaplessTransitionAsync()` promotes the native stream before the UI callback validates that the `plan.Entry` still exists in the queue. If the preloaded entry was removed after the mix-time handoff but before UI consumption, `IndexOf` returns `-1` and the method leaves UI state on the previous song even though native playback has promoted the next stream. The native end callback has already returned after publishing the handoff, so normal manual advancement may not occur at that boundary. Preserve the promoted song in UI state even when its queue item was removed, with a safe queue index policy, or prevent removing the active pending entry once the handoff is committed.
-- If UI validation rejects an already-consumed transition because the plan is missing, version is stale, player is disposing, or the entry index is negative, `_retiredGaplessPlan` is not cleared in that return path. It can retain a song/cover object until a later successful transition or disposal. This is a bounded reference, but should be cleared when the corresponding token has been definitively consumed or rejected.
+- The removed-entry boundary has a recovery path: when native audio has promoted the stream but its queue entry disappeared before UI reconciliation, `ConsumeGaplessTransitionAsync()` still updates current song and SMTC state and clamps the queue index to a valid neighboring position. This narrow interleaving remains statically reviewed rather than reproduced in live playback.
+- Consumed or rejected transition tokens clear the matching retired plan, avoiding retention of stale song and cover references.
 - Replacing an existing retired plan when a newer plan is invalidated is safe only while the native layer guarantees there can be at most one armed handoff; current native state has one pending stream/token, which appears to provide that bound. This remains static inspection, not a concurrency stress result.
 
 ## ROLLBACK
 
-This batch has not been committed. After integration, revert its eventual dedicated commit with `git revert <cache-playlists-commit>`. Do not restore whole shared files because the audio batches also edit adjacent files. The regression harness only writes under its ignored `bin/` and `obj/` output directories.
+This batch is committed as `4dd44d23532eacbc8991d7f3db34834d4c64489d`. Roll it back with `git revert 4dd44d23532eacbc8991d7f3db34834d4c64489d`. Do not restore whole shared files because adjacent commits also edit shared files. The regression harness only writes under its ignored `bin/` and `obj/` output directories.
