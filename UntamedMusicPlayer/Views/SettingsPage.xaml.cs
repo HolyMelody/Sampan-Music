@@ -16,6 +16,12 @@ public sealed partial class SettingsPage : Page
     public SettingsViewModel ViewModel { get; set; }
     private bool _isInitialized = false;
 
+    private async void SoundStudio_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new EqualizerDialog { XamlRoot = XamlRoot };
+        await dialog.ShowAsync();
+    }
+
     public SettingsPage()
     {
         ViewModel = App.GetService<SettingsViewModel>();

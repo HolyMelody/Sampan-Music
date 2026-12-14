@@ -13,7 +13,7 @@ using UntamedMusicPlayer.Services;
 namespace UntamedMusicPlayer.Controls;
 
 /// <summary>
-/// 五段均衡器：开关 + 五个纵向滑杆 + 几组预设，改完立刻作用到引擎
+/// 声音工作室：十段均衡、风格音色和独立的 DJ / 空间效果。
 /// </summary>
 public sealed partial class EqualizerDialog
     : ContentDialog,
@@ -26,11 +26,18 @@ public sealed partial class EqualizerDialog
     /// </summary>
     private static readonly (string Name, double[] Gains)[] _presets =
     [
-        ("平直", [0, 0, 0, 0, 0]),
-        ("流行", [2, 1, 0, 2, 1]),
-        ("人声", [-1, 0, 3, 2, 0]),
-        ("低音", [4, 3, 0, -1, 0]),
-        ("古典", [1, 1, 2, 1, 1]),
+        ("Flat", new double[10]),
+        ("GuFeng", [1, 2, 2, 1, 0.5, 1, 1.5, 2, 1, 0.5]),
+        ("Pop", [1, 2, 2, 1, 0, 0, 1, 2, 2, 2]),
+        ("Blues", [2, 2, 1, 0.5, 0.5, 1.5, 2, 2, 1.5, 1]),
+        ("RnB", [2, 3, 2, 1, 0, -0.5, 1, 2, 2, 2]),
+        ("Vocal", [-1, -1, 0, 1, 2, 3, 3, 2, 1, 0]),
+        ("Jazz", [1.5, 1.5, 1, 0.5, 0.5, 1, 1.5, 2, 2, 1.5]),
+        ("Rock", [3, 3, 2, 1.5, 0, -0.5, 1, 2, 2.5, 3]),
+        ("Electronic", [3, 3, 2, 1, 0, 0, 1, 2, 3, 3]),
+        ("Acoustic", [1.5, 1.5, 1, 0.5, 0.5, 1, 1.5, 1.5, 1, 0.5]),
+        ("Bass", [4, 4, 3, 2, 1, 0, -0.5, -1, 0, 1]),
+        ("Classical", [1.5, 1.5, 1, 0.5, 0.5, 1, 1.5, 1.5, 1, 1]),
     ];
 
     private bool _isLoading = true;
@@ -92,6 +99,7 @@ public sealed partial class EqualizerDialog
         _outsidePointerHandler = Outside_PointerPressed;
         RequestedTheme = ThemeSelectorService.IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
         InitializeComponent();
+        ResetButton.Content = "EqualizerDialog_Reset".GetLocalized();
         LoadFromSettings();
         StrongReferenceMessenger.Default.Register(this);
     }
@@ -100,37 +108,70 @@ public sealed partial class EqualizerDialog
     {
         _isLoading = true;
         var bands = Settings.EqualizerBands;
-        Band1.Value = bands[0];
-        Band2.Value = bands[1];
-        Band3.Value = bands[2];
-        Band4.Value = bands[3];
-        Band5.Value = bands[4];
+        if (bands.Length == 5)
+        {
+            bands = [bands[0], bands[0], bands[1], bands[1], (bands[1] + bands[2]) / 2,
+                bands[2], (bands[2] + bands[3]) / 2, bands[3], bands[4], bands[4]];
+            Settings.EqualizerBands = bands;
+        }
+        if (bands.Length != 10) bands = new double[10];
+        var sliders = BandSliders();
+        for (var i = 0; i < sliders.Length; i++) sliders[i].Value = double.IsFinite(bands[i]) ? Math.Clamp(bands[i], -12, 12) : 0;
         PreampSlider.Value = Settings.EqualizerPreampDb;
         AutoHeadroomSwitch.IsOn = Settings.EqualizerAutoHeadroom;
+        TempoSlider.Value = Data.PlayState.Speed;
+        PitchSlider.Value = Data.PlayState.PitchSemitones;
+        ReverbSlider.Value = Settings.ReverbMixPercent;
 
-        foreach (var (name, _) in _presets)
-        {
-            PresetBox.Items.Add(name);
-        }
-        PresetBox.Items.Add("自定义");
+        RebuildPresetList();
         UpdateValues();
         UpdatePreampValue();
-        var index = Math.Clamp(Settings.EqualizerPreset, 0, _presets.Length);
+        var index = Math.Clamp(Settings.EqualizerPreset, 0, PresetBox.Items.Count - 1);
         var current = CurrentBands();
         // 存的预设和实际增益对不上时，老老实实显示"自定义"
         if (index < _presets.Length && !Matches(current, _presets[index].Gains))
         {
-            index = _presets.Length;
+            index = PresetBox.Items.Count - 1;
+        }
+        else if (index >= _presets.Length && index < PresetBox.Items.Count - 1)
+        {
+            var savedName = PresetBox.Items[index]?.ToString() ?? string.Empty;
+            if (!Settings.EqualizerUserPresets.TryGetValue(savedName, out var savedGains) || !Matches(current, savedGains))
+                index = PresetBox.Items.Count - 1;
         }
         PresetBox.SelectedIndex = index;
+        UpdateDeleteButton();
+        UpdatePresetDescription();
         _isLoading = false;
+        // Refresh controls from sanitized state after initializing event handlers.
+        UpdateDjValues();
     }
 
-    private double[] CurrentBands() =>
-        [Band1.Value, Band2.Value, Band3.Value, Band4.Value, Band5.Value];
+    private void UpdateDjValues()
+    {
+        TempoValue.Text = $"{Data.PlayState.Speed * 100:0}%";
+        PitchValue.Text = string.Format("EqualizerDialog_PitchFormat".GetLocalized(), Data.PlayState.PitchSemitones);
+        ReverbValue.Text = $"{Settings.ReverbMixPercent}%";
+    }
+
+    private void UpdatePresetDescription()
+    {
+        var index = PresetBox.SelectedIndex;
+        var key = index >= 0 && index < _presets.Length
+            ? $"SoundPreset_{_presets[index].Name}_Description"
+            : "SoundPreset_Custom_Description";
+        PresetDescription.Text = key.GetLocalized();
+    }
+
+    private Slider[] BandSliders() => [Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8, Band9, Band10];
+
+    private TextBlock[] BandValueLabels() => [Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10];
+
+    private double[] CurrentBands() => BandSliders().Select(slider => slider.Value).ToArray();
 
     private static bool Matches(double[] a, double[] b)
     {
+        if (a.Length != b.Length) return false;
         for (var i = 0; i < a.Length; i++)
         {
             if (Math.Abs(a[i] - b[i]) > 0.01)
@@ -143,11 +184,9 @@ public sealed partial class EqualizerDialog
 
     private void UpdateValues()
     {
-        Value1.Text = Format(Band1.Value);
-        Value2.Text = Format(Band2.Value);
-        Value3.Text = Format(Band3.Value);
-        Value4.Text = Format(Band4.Value);
-        Value5.Text = Format(Band5.Value);
+        var bands = CurrentBands();
+        var values = BandValueLabels();
+        for (var i = 0; i < bands.Length; i++) values[i].Text = Format(bands[i]);
     }
 
     private static string Format(double value) =>
@@ -177,6 +216,30 @@ public sealed partial class EqualizerDialog
         Apply();
     }
 
+    private void Tempo_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        var speed = Math.Clamp(TempoSlider.Value, 0.25, 2);
+        Data.PlayState.Speed = speed;
+        TempoValue.Text = $"{speed * 100:0}%";
+    }
+
+    private void Pitch_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        var pitch = Math.Clamp(PitchSlider.Value, -6, 6);
+        Data.PlayState.PitchSemitones = pitch;
+        PitchValue.Text = string.Format("EqualizerDialog_PitchFormat".GetLocalized(), pitch);
+    }
+
+    private void Reverb_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        Settings.ReverbMixPercent = Math.Clamp((int)Math.Round(ReverbSlider.Value), 0, 60);
+        ReverbValue.Text = $"{Settings.ReverbMixPercent}%";
+        Data.MusicPlayer.RefreshSoundField();
+    }
+
     private void Band_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_isLoading)
@@ -187,7 +250,7 @@ public sealed partial class EqualizerDialog
         _isDirty = true;
         // 拖了滑杆就不再认原预设，除非正好又对上
         var current = CurrentBands();
-        var index = _presets.Length;
+        var index = PresetBox.Items.Count - 1;
         for (var i = 0; i < _presets.Length; i++)
         {
             if (Matches(current, _presets[i].Gains))
@@ -196,10 +259,21 @@ public sealed partial class EqualizerDialog
                 break;
             }
         }
+        if (index == PresetBox.Items.Count - 1)
+        {
+            var userIndex = _presets.Length;
+            foreach (var name in Settings.EqualizerUserPresets.Keys.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                if (Matches(current, Settings.EqualizerUserPresets[name])) { index = userIndex; break; }
+                userIndex++;
+            }
+        }
         _isLoading = true;
         PresetBox.SelectedIndex = index;
         _isLoading = false;
         Settings.EqualizerPreset = index;
+        UpdateDeleteButton();
+        UpdatePresetDescription();
         Apply();
     }
 
@@ -210,40 +284,108 @@ public sealed partial class EqualizerDialog
             return;
         }
         var index = PresetBox.SelectedIndex;
-        if (index < 0 || index >= _presets.Length)
+        UpdateDeleteButton();
+        UpdatePresetDescription();
+        if (index < 0 || index >= PresetBox.Items.Count - 1)
         {
             return;
         }
         _isLoading = true;
-        var gains = _presets[index].Gains;
-        Band1.Value = gains[0];
-        Band2.Value = gains[1];
-        Band3.Value = gains[2];
-        Band4.Value = gains[3];
-        Band5.Value = gains[4];
+        var gains = index < _presets.Length
+            ? _presets[index].Gains
+            : Settings.EqualizerUserPresets.GetValueOrDefault(PresetBox.Items[index]?.ToString() ?? string.Empty, new double[10]);
+        var sliders = BandSliders();
+        for (var i = 0; i < sliders.Length; i++) sliders[i].Value = gains[i];
         UpdateValues();
         _isLoading = false;
         Settings.EqualizerPreset = index;
         Apply();
     }
 
+    private void SaveUserPreset_Click(object sender, RoutedEventArgs e)
+    {
+        var name = UserPresetNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 24 || name.Any(char.IsControl))
+        {
+            PresetStatus.Text = "EqualizerDialog_PresetNameInvalid".GetLocalized();
+            UserPresetNameBox.Focus(FocusState.Programmatic);
+            return;
+        }
+        if (_presets.Select(preset => preset.Name).Append("Custom").Any(builtIn =>
+            string.Equals(builtIn, name, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals($"SoundPreset_{builtIn}".GetLocalized(), name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            PresetStatus.Text = "EqualizerDialog_PresetNameReserved".GetLocalized();
+            UserPresetNameBox.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        var presets = new Dictionary<string, double[]>(Settings.EqualizerUserPresets, StringComparer.OrdinalIgnoreCase);
+        presets[name] = CurrentBands();
+        Settings.EqualizerUserPresets = presets;
+        _isLoading = true;
+        RebuildPresetList();
+        var savedNames = presets.Keys.OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase).ToList();
+        PresetBox.SelectedIndex = _presets.Length + savedNames.FindIndex(value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase));
+        Settings.EqualizerPreset = PresetBox.SelectedIndex;
+        _isLoading = false;
+        UpdateDeleteButton();
+        UpdatePresetDescription();
+        UserPresetNameBox.Text = string.Empty;
+        PresetStatus.Text = "EqualizerDialog_PresetSaved".GetLocalized();
+    }
+
+    private void RebuildPresetList()
+    {
+        PresetBox.Items.Clear();
+        foreach (var preset in _presets) PresetBox.Items.Add(($"SoundPreset_{preset.Name}").GetLocalized());
+        foreach (var name in Settings.EqualizerUserPresets.Keys.OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase))
+            PresetBox.Items.Add(name);
+        PresetBox.Items.Add("SoundPreset_Custom".GetLocalized());
+    }
+
+    private void UpdateDeleteButton() => DeleteUserPresetButton.IsEnabled =
+        PresetBox.SelectedIndex >= _presets.Length && PresetBox.SelectedIndex < PresetBox.Items.Count - 1;
+
+    private void DeleteUserPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (!DeleteUserPresetButton.IsEnabled) return;
+        var name = PresetBox.SelectedItem?.ToString() ?? string.Empty;
+        var presets = new Dictionary<string, double[]>(Settings.EqualizerUserPresets, StringComparer.OrdinalIgnoreCase);
+        if (!presets.Remove(name)) return;
+        Settings.EqualizerUserPresets = presets;
+        _isLoading = true;
+        RebuildPresetList();
+        PresetBox.SelectedIndex = PresetBox.Items.Count - 1;
+        Settings.EqualizerPreset = PresetBox.SelectedIndex;
+        _isLoading = false;
+        UpdateDeleteButton();
+        UpdatePresetDescription();
+        PresetStatus.Text = "EqualizerDialog_PresetDeleted".GetLocalized();
+    }
+
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
         _isLoading = true;
-        Band1.Value = 0;
-        Band2.Value = 0;
-        Band3.Value = 0;
-        Band4.Value = 0;
-        Band5.Value = 0;
+        foreach (var band in BandSliders()) band.Value = 0;
         PreampSlider.Value = 0;
         AutoHeadroomSwitch.IsOn = true;
         Settings.EqualizerPreampDb = 0;
         Settings.EqualizerAutoHeadroom = true;
+        ReverbSlider.Value = 0;
+        Settings.ReverbMixPercent = 0;
+        PitchSlider.Value = 0;
+        Data.PlayState.PitchSemitones = 0;
+        TempoSlider.Value = 1;
+        Data.PlayState.Speed = 1;
         UpdateValues();
         UpdatePreampValue();
         PresetBox.SelectedIndex = 0;
         _isLoading = false;
         Settings.EqualizerPreset = 0;
+        UpdateDjValues();
+        UpdateDeleteButton();
+        UpdatePresetDescription();
         Apply();
     }
 
@@ -256,6 +398,7 @@ public sealed partial class EqualizerDialog
         Settings.EqualizerBands = CurrentBands();
         UpdatePreampValue();
         Data.MusicPlayer.RefreshEqualizer();
+        Data.MusicPlayer.RefreshSoundField();
         _isDirty = false;
     }
 

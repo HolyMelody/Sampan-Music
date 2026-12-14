@@ -92,6 +92,7 @@ public sealed partial class MusicPlayer : IDisposable
     /// 均衡器设置变了，交给音频引擎推给原生
     /// </summary>
     public void RefreshEqualizer() => _audioEngine.RefreshEqualizer();
+    public void RefreshSoundField() => _audioEngine.RefreshSoundField();
 
     public void RefreshCoverIfCurrent(DetailedCloudOnlineSongInfo song)
     {

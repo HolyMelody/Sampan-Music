@@ -180,7 +180,11 @@ public sealed partial class RootPlayBarView : UserControl
 
     public string GetFullScreenIcon(bool isFullscreen) => isFullscreen ? "\uE73F" : "\uE740";
 
-    private void SpeedListView_Loaded(object sender, RoutedEventArgs e) =>
+    private bool _loadingSpeedList;
+
+    private void SpeedListView_Loaded(object sender, RoutedEventArgs e)
+    {
+        _loadingSpeedList = true;
         (sender as ListView)!.SelectedIndex = Data.PlayState.Speed switch
         {
             0.25 => 0,
@@ -188,10 +192,14 @@ public sealed partial class RootPlayBarView : UserControl
             1 => 2,
             1.5 => 3,
             2 => 4,
-            _ => 2,
+            _ => -1,
         };
+        _loadingSpeedList = false;
+    }
 
-    private void SpeedListView_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void SpeedListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSpeedList || (sender as ListView)!.SelectedIndex < 0) return;
         Data.PlayState.Speed = (sender as ListView)!.SelectedIndex switch
         {
             0 => 0.25,
@@ -201,6 +209,7 @@ public sealed partial class RootPlayBarView : UserControl
             4 => 2,
             _ => 1,
         };
+    }
 
     private async void PlayBarProperty_Click(object sender, RoutedEventArgs e)
     {

@@ -52,6 +52,12 @@ public sealed partial class AudioEngine
         [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetSpeed")]
         internal static partial void SetSpeed(double speed);
 
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetPitch")]
+        internal static partial void SetPitch(double semitones);
+
+        [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetSoundField")]
+        internal static partial void SetSoundField(double wetMix);
+
         [LibraryImport(NativeLibraryName, EntryPoint = "BaeSetVolume")]
         internal static partial void SetVolume(double volume);
 
@@ -79,9 +85,10 @@ public sealed partial class AudioEngine
             double band5
         );
 
-        [DllImport(NativeLibraryName, EntryPoint = "BaeSetEqualizerEx")]
+        [DllImport(NativeLibraryName, EntryPoint = "BaeSetEqualizer10Ex")]
         internal static extern void SetEqualizerEx(
             int isOn, double band1, double band2, double band3, double band4, double band5,
+            double band6, double band7, double band8, double band9, double band10,
             double preampDb, int automaticHeadroom);
 
         [LibraryImport(NativeLibraryName, EntryPoint = "BaePreloadSong", StringMarshalling = StringMarshalling.Utf16)]

@@ -40,6 +40,7 @@ public sealed partial class AudioEngine : IDisposable
     private bool _hasLoadedSong = false;
     private int _lastLoadCanRetrySourceFailure;
     private double _lastAppliedSpeed = 1.0;
+    private double _lastAppliedPitch;
     private long _streamVersion;
 
     public event Action? PlaybackEnded;
@@ -69,6 +70,8 @@ public sealed partial class AudioEngine : IDisposable
         try
         {
             await ExecuteOnPlaybackThreadAsync(InitializeBass);
+            await ExecuteOnPlaybackThreadAsync(() => NativeMethods.SetPitch(_state.PitchSemitones));
+            _lastAppliedPitch = _state.PitchSemitones;
             lock (_queueGate)
             {
                 if (_isDisposed) return;
@@ -156,6 +159,9 @@ public sealed partial class AudioEngine : IDisposable
                 break;
             case nameof(SharedPlaybackState.Speed):
                 await ExecuteOnPlaybackThreadAsync(() => SetSpeed(_state.Speed));
+                break;
+            case nameof(SharedPlaybackState.PitchSemitones):
+                await ExecuteOnPlaybackThreadAsync(() => SetPitch(_state.PitchSemitones));
                 break;
         }
     }
@@ -261,6 +267,7 @@ public sealed partial class AudioEngine : IDisposable
             }
             _lastAppliedSpeed = _state.Speed;
             Post(() => { if (version == Volatile.Read(ref _streamVersion)) _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds); });
+            _lastAppliedPitch = _state.PitchSemitones;
             return true;
         });
     }
@@ -352,8 +359,9 @@ public sealed partial class AudioEngine : IDisposable
         {
             NativeMethods.CancelPreload();
             var previousSpeed = _lastAppliedSpeed;
-            var crossesBypassBoundary = (Math.Abs(previousSpeed - 1.0) <= 0.001) != (Math.Abs(speed - 1.0) <= 0.001);
-            if (crossesBypassBoundary)
+            var hadTempoStream = Math.Abs(previousSpeed - 1.0) > 0.001 || Math.Abs(_lastAppliedPitch) > 0.001;
+            var needsTempoStream = Math.Abs(speed - 1.0) > 0.001 || Math.Abs(_lastAppliedPitch) > 0.001;
+            if (hadTempoStream != needsTempoStream)
             {
                 var position = Math.Max(0, NativeMethods.GetPositionSeconds());
                 var wasPlaying = _state.PlayState == MediaPlaybackState.Playing;
@@ -382,6 +390,49 @@ public sealed partial class AudioEngine : IDisposable
             NativeMethods.SetSpeed(speed);
             _lastAppliedSpeed = speed;
         }
+    }
+
+    private void SetPitch(double semitones)
+    {
+        // A prepared next song carries the previous pitch even when topology stays the same.
+        NativeMethods.CancelPreload();
+        if (!_hasLoadedSong)
+        {
+            NativeMethods.SetPitch(semitones);
+            _lastAppliedPitch = semitones;
+            return;
+        }
+
+        var hadTempoStream = Math.Abs(_lastAppliedSpeed - 1.0) > 0.001 || Math.Abs(_lastAppliedPitch) > 0.001;
+        var needsTempoStream = Math.Abs(_lastAppliedSpeed - 1.0) > 0.001 || Math.Abs(semitones) > 0.001;
+        NativeMethods.SetPitch(semitones);
+        if (hadTempoStream != needsTempoStream)
+        {
+            var position = Math.Max(0, NativeMethods.GetPositionSeconds());
+            var wasPlaying = _state.PlayState == MediaPlaybackState.Playing;
+            NativeMethods.Stop();
+            _hasLoadedSong = false;
+            if (!LoadCurrentSongOnPlaybackThread())
+            {
+                Post(() => _state.PlayState = MediaPlaybackState.Paused);
+                _lastAppliedPitch = semitones;
+                return;
+            }
+            if (!NativeMethods.SetPositionSeconds(position))
+            {
+                _logger.ZLogWarning($"音高切换后恢复位置失败, 错误码: {NativeMethods.GetLastError()}");
+                Post(() => _state.PlayState = MediaPlaybackState.Paused);
+                _lastAppliedPitch = semitones;
+                return;
+            }
+            if (wasPlaying && !NativeMethods.Play(_state.IsExclusiveMode))
+            {
+                _logger.ZLogWarning($"音高切换后恢复播放失败, 错误码: {NativeMethods.GetLastError()}");
+                Post(() => _state.PlayState = MediaPlaybackState.Paused);
+            }
+            if (wasPlaying) LogOutputInfo();
+        }
+        _lastAppliedPitch = semitones;
     }
 
     private bool LoadCurrentSongOnPlaybackThread()
@@ -594,6 +645,11 @@ public sealed partial class AudioEngine : IDisposable
                 bands[2],
                 bands[3],
                 bands[4],
+                bands[5],
+                bands[6],
+                bands[7],
+                bands[8],
+                bands[9],
                 Settings.EqualizerPreampDb,
                 Settings.EqualizerAutoHeadroom ? 1 : 0
             );
@@ -602,6 +658,12 @@ public sealed partial class AudioEngine : IDisposable
         {
             _logger.ZLogInformation(ex, $"应用均衡器设置失败");
         }
+    });
+
+    public void RefreshSoundField() => _ = ExecuteOnPlaybackThreadAsync(() =>
+    {
+        try { NativeMethods.SetSoundField(Settings.ReverbMixPercent / 100.0); }
+        catch (Exception ex) { _logger.ZLogInformation(ex, $"应用空间混响设置失败"); }
     });
 
     public void Dispose() => _ = DisposeAsync();

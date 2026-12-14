@@ -43,12 +43,15 @@ namespace
 		std::atomic<BassAudioEngineCallback> playbackEndedCallback{};
 		std::atomic<BassAudioEngineCallback> playbackFailedCallback{};
 		bool eqEnabled{};
-		std::array<float, 5> eqGains{};	  // dB, 依次 62 / 250 / 1000 / 4000 / 16000 Hz
+		std::array<float, 10> eqGains{};	  // dB, 31 Hz 至 16 kHz 十段均衡
 		HSTREAM eqOwner{};				  // 效果器挂在哪个流上
-		std::array<HFX, 5> eqHandles{};	  // 五段效果器句柄
+		std::array<HFX, 10> eqHandles{};	  // 十段效果器句柄
 		HFX eqPreampHandle{};
 		double eqPreampDb{};
 		bool eqAutoHeadroom{true};
+		HFX reverbHandle{};
+		double reverbWetMix{};
+		double pitchSemitones{};
 	};
 
 	EngineState g_engine{};
@@ -435,6 +438,7 @@ namespace
 		if (g_engine.eqOwner != 0)
 		{
 			if (g_engine.eqPreampHandle != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.eqPreampHandle);
+			if (g_engine.reverbHandle != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.reverbHandle);
 			for (const HFX fx : g_engine.eqHandles)
 			{
 				if (fx != 0) BASS_ChannelRemoveFX(g_engine.eqOwner, fx);
@@ -443,6 +447,7 @@ namespace
 		g_engine.eqHandles.fill(0);
 		g_engine.eqPreampHandle = 0;
 		g_engine.eqOwner = 0;
+		g_engine.reverbHandle = 0;
 
 		if (BASS_WASAPI_IsStarted())
 		{
@@ -496,14 +501,14 @@ namespace
 		g_pending = {};
 	}
 
-	[[nodiscard]] bool BuildStreamSetUnsafe(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode, double speed, HSTREAM &mainHandle, HSTREAM &fxHandle, HSTREAM &activeHandle, double &totalSeconds)
+	[[nodiscard]] bool BuildStreamSetUnsafe(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode, double speed, double pitchSemitones, HSTREAM &mainHandle, HSTREAM &fxHandle, HSTREAM &activeHandle, double &totalSeconds)
 	{
 		mainHandle = CreateMainStream(path, isOnline, true);
 		if (mainHandle == 0)
 		{
 			return false;
 		}
-		const bool useTempo = std::abs(speed - 1.0) > 0.001;
+		const bool useTempo = std::abs(speed - 1.0) > 0.001 || std::abs(pitchSemitones) > 0.001;
 		if (useTempo)
 		{
 			const DWORD tempoFlags = BASS_FX_FREESOURCE | BASS_STREAM_DECODE;
@@ -515,6 +520,7 @@ namespace
 				return false;
 			}
 			BASS_ChannelSetAttribute(fxHandle, BASS_ATTRIB_TEMPO, static_cast<float>((speed - 1.0) * 100.0));
+			BASS_ChannelSetAttribute(fxHandle, BASS_ATTRIB_TEMPO_PITCH, static_cast<float>(pitchSemitones));
 		}
 		activeHandle = useTempo ? fxHandle : mainHandle;
 		const QWORD lengthBytes = BASS_ChannelGetLength(activeHandle, BASS_POS_BYTE);
@@ -549,11 +555,11 @@ namespace
 	}
 
 	// -----------------------------------------------------------------
-	// 五段均衡：每段一个 BASS_FX_BFX_PEAKEQ，挂在最终输出的那个流上
+	// 十段均衡：每段一个 BASS_FX_BFX_PEAKEQ，挂在最终输出的那个流上
 	// -----------------------------------------------------------------
 
-	// 62 / 250 / 1000 / 4000 / 16000 Hz：低、中低、中、中高、高，五个点正好各管一段
-	constexpr std::array<float, 5> _eqCenters{62.0F, 250.0F, 1000.0F, 4000.0F, 16000.0F};
+	// Octave-spaced centers, 31 Hz through 16 kHz.
+	constexpr std::array<float, 10> _eqCenters{31.0F, 62.0F, 125.0F, 250.0F, 500.0F, 1000.0F, 2000.0F, 4000.0F, 8000.0F, 16000.0F};
 
 	void RemoveEqualizerUnsafe()
 	{
@@ -563,6 +569,11 @@ namespace
 			{
 				BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.eqPreampHandle);
 				g_engine.eqPreampHandle = 0;
+			}
+			if (g_engine.reverbHandle != 0)
+			{
+				BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.reverbHandle);
+				g_engine.reverbHandle = 0;
 			}
 			for (auto &handle : g_engine.eqHandles)
 			{
@@ -588,52 +599,64 @@ namespace
 
 		RemoveEqualizerUnsafe();
 
-		if (target == 0 || !g_engine.eqEnabled)
+		if (target == 0)
 		{
 			return;
 		}
 
 		g_engine.eqOwner = target;
-		double reserve = 0;
-		if (g_engine.eqAutoHeadroom)
+		if (g_engine.eqEnabled)
 		{
-			// Upper bound for the cascade: reserve the sum of positive band gains,
-			// including overlap, rather than promising that the tallest band is safe.
-			for (const float gain : g_engine.eqGains) reserve += (std::max)(0.0F, gain);
-		}
-		const double preampDb = (std::min)(g_engine.eqPreampDb, -reserve);
-		if (preampDb < -0.0001)
-		{
-			g_engine.eqPreampHandle = BASS_ChannelSetFX(target, BASS_FX_BFX_VOLUME, 10);
-			if (g_engine.eqPreampHandle != 0)
+			double reserve = 0;
+			if (g_engine.eqAutoHeadroom)
+				for (const float gain : g_engine.eqGains) reserve += (std::max)(0.0F, gain);
+			const double preampDb = (std::min)(g_engine.eqPreampDb, -reserve);
+			if (preampDb < -0.0001)
 			{
-				BASS_BFX_VOLUME level{};
-				level.lChannel = 0;
-				level.fVolume = static_cast<float>(std::pow(10.0, preampDb / 20.0));
-				BASS_FXSetParameters(g_engine.eqPreampHandle, &level);
+				g_engine.eqPreampHandle = BASS_ChannelSetFX(target, BASS_FX_BFX_VOLUME, 10);
+				if (g_engine.eqPreampHandle != 0)
+				{
+					BASS_BFX_VOLUME level{};
+					level.lChannel = 0;
+					level.fVolume = static_cast<float>(std::pow(10.0, preampDb / 20.0));
+					BASS_FXSetParameters(g_engine.eqPreampHandle, &level);
+				}
+			}
+			for (int i = 0; i < 10; i++)
+			{
+				const float gain = g_engine.eqGains[i];
+				if (gain > -0.1F && gain < 0.1F) continue;
+				const HFX fx = BASS_ChannelSetFX(target, BASS_FX_BFX_PEAKEQ, 0);
+				if (fx == 0) continue;
+				BASS_BFX_PEAKEQ parameter{};
+				parameter.fBandwidth = 0.0F;
+				parameter.fQ = 0.7F;
+				parameter.fCenter = _eqCenters[i];
+				parameter.fGain = gain;
+				parameter.lChannel = BASS_BFX_CHANALL;
+				BASS_FXSetParameters(fx, &parameter);
+				g_engine.eqHandles[i] = fx;
 			}
 		}
-		for (int i = 0; i < 5; i++)
+		if (g_engine.reverbWetMix > 0.001)
 		{
-			const float gain = g_engine.eqGains[i];
-			// 不动的那一段就不挂效果器，省一点 CPU
-			if (gain > -0.1F && gain < 0.1F)
+			g_engine.reverbHandle = BASS_ChannelSetFX(target, BASS_FX_BFX_FREEVERB, 1);
+			if (g_engine.reverbHandle != 0)
 			{
-				continue;
+				BASS_BFX_FREEVERB parameters{};
+				// Keep dry + wet bounded instead of adding wet gain on top of unity.
+				parameters.fDryMix = static_cast<float>(1.0 / (1.0 + g_engine.reverbWetMix));
+				parameters.fWetMix = static_cast<float>(g_engine.reverbWetMix / (1.0 + g_engine.reverbWetMix));
+				parameters.fRoomSize = 0.55F;
+				parameters.fDamp = 0.55F;
+				parameters.fWidth = 0.8F;
+				parameters.lChannel = BASS_BFX_CHANALL;
+				if (!BASS_FXSetParameters(g_engine.reverbHandle, &parameters))
+				{
+					BASS_ChannelRemoveFX(target, g_engine.reverbHandle);
+					g_engine.reverbHandle = 0;
+				}
 			}
-			const HFX fx = BASS_ChannelSetFX(target, BASS_FX_BFX_PEAKEQ, 0);
-			if (fx == 0)
-			{
-				continue;
-			}
-			BASS_BFX_PEAKEQ parameter{};
-			parameter.fBandwidth = 0.0F;
-			parameter.fQ = 0.7F;
-			parameter.fCenter = _eqCenters[i];
-			parameter.fGain = gain;
-			parameter.lChannel = BASS_BFX_CHANALL;
-			BASS_FXSetParameters(fx, &parameter);
-			g_engine.eqHandles[i] = fx;
 		}
 	}
 
@@ -764,7 +787,7 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 		return FALSE;
 	}
 
-	const bool useTempo = std::abs(speed - 1.0) > 0.001;
+	const bool useTempo = std::abs(speed - 1.0) > 0.001 || std::abs(g_engine.pitchSemitones) > 0.001;
 	// Both output modes feed a persistent mixer so gapless preloads share one render timeline.
 	const bool decodeOnly = true;
 	g_engine.mainHandle = CreateMainStream(path, isOnline, decodeOnly);
@@ -797,6 +820,7 @@ BOOL WINAPI BaeLoadSong(const wchar_t *path, BOOL isOnline, BOOL isExclusiveMode
 			return FALSE;
 		}
 		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO, static_cast<float>((speed - 1.0) * 100.0));
+		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO_PITCH, static_cast<float>(g_engine.pitchSemitones));
 	}
 	g_engine.activeHandle = useTempo ? g_engine.fxHandle : g_engine.mainHandle;
 	AttachNormalizationUnsafe();
@@ -927,6 +951,14 @@ void WINAPI BaeSetSpeed(double speed)
 		// A bypassed stream can only become a tempo stream while stopped; caller reloads on topology changes.
 		return;
 	}
+}
+
+void WINAPI BaeSetPitch(double semitones)
+{
+	const std::lock_guard lock{g_engineMutex};
+	g_engine.pitchSemitones = std::isfinite(semitones) ? (std::max)(-12.0, (std::min)(12.0, semitones)) : 0.0;
+	if (g_engine.fxHandle != 0)
+		BASS_ChannelSetAttribute(g_engine.fxHandle, BASS_ATTRIB_TEMPO_PITCH, static_cast<float>(g_engine.pitchSemitones));
 }
 
 void WINAPI BaeSetVolume(double volume)
@@ -1098,6 +1130,12 @@ void WINAPI BaeSetEqualizer(BOOL isOn, double band1, double band2, double band3,
 
 void WINAPI BaeSetEqualizerEx(BOOL isOn, double band1, double band2, double band3, double band4, double band5, double preampDb, BOOL automaticHeadroom)
 {
+	BaeSetEqualizer10Ex(isOn, band1, band1, band2, band2, (band2 + band3) / 2,
+		band3, (band3 + band4) / 2, band4, band5, band5, preampDb, automaticHeadroom);
+}
+
+void WINAPI BaeSetEqualizer10Ex(BOOL isOn, double band1, double band2, double band3, double band4, double band5, double band6, double band7, double band8, double band9, double band10, double preampDb, BOOL automaticHeadroom)
+{
 	const std::lock_guard lock{g_engineMutex};
 
 	g_engine.eqEnabled = isOn ? true : false;
@@ -1107,12 +1145,24 @@ void WINAPI BaeSetEqualizerEx(BOOL isOn, double band1, double band2, double band
 		static_cast<float>(band3),
 		static_cast<float>(band4),
 		static_cast<float>(band5),
+		static_cast<float>(band6),
+		static_cast<float>(band7),
+		static_cast<float>(band8),
+		static_cast<float>(band9),
+		static_cast<float>(band10),
 	};
 	for (float &gain : g_engine.eqGains)
 		gain = std::isfinite(gain) ? (std::max)(-12.0F, (std::min)(12.0F, gain)) : 0.0F;
 	g_engine.eqPreampDb = std::isfinite(preampDb) ? (std::max)(-24.0, (std::min)(0.0, preampDb)) : 0.0;
 	g_engine.eqAutoHeadroom = automaticHeadroom != FALSE;
 
+	ApplyEqualizerUnsafe();
+}
+
+void WINAPI BaeSetSoundField(double wetMix)
+{
+	const std::lock_guard lock{g_engineMutex};
+	g_engine.reverbWetMix = std::isfinite(wetMix) ? (std::max)(0.0, (std::min)(0.6, wetMix)) : 0.0;
 	ApplyEqualizerUnsafe();
 }
 
@@ -1123,11 +1173,13 @@ void WINAPI BaeSetPreloadGeneration(long long id)
 }
 BOOL WINAPI BaePreloadSong(const wchar_t *path, BOOL online, BOOL exclusive, double volume, double speed, long long id, double gapSeconds, double gainDb, double *duration)
 {
+ double pitchSemitones{};
  { const std::lock_guard lock{g_engineMutex};
    if (!path || id == 0 || g_desiredPreload != id || !g_engine.activeHandle || g_engine.exclusiveMode != !!exclusive) return FALSE;
+   pitchSemitones = g_engine.pitchSemitones;
  }
  PendingState ready{};
- if (!BuildStreamSetUnsafe(path, online, exclusive, speed, ready.mainHandle, ready.fxHandle, ready.activeHandle, ready.totalSeconds)) return FALSE;
+ if (!BuildStreamSetUnsafe(path, online, exclusive, speed, pitchSemitones, ready.mainHandle, ready.fxHandle, ready.activeHandle, ready.totalSeconds)) return FALSE;
  ready.exclusiveMode = !!exclusive; ready.transitionId=id; ready.gapSeconds=(std::max)(0.0,(std::min)(2.0,gapSeconds));
  const std::lock_guard lock{g_engineMutex};
  if (g_desiredPreload != id || g_engine.exclusiveMode != !!exclusive || !g_engine.activeHandle)

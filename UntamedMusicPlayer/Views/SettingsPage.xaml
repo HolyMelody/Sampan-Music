@@ -70,6 +70,10 @@
                         Opacity="0" Orientation="Vertical"
                         Spacing="18">
 
+                <toolkit:SettingsCard x:Uid="Settings_SoundStudio">
+                    <Button x:Uid="Settings_SoundStudioButton" Click="SoundStudio_Click" AutomationProperties.AutomationId="SoundStudioButton"/>
+                </toolkit:SettingsCard>
+
                 <!--  库  -->
                 <StackPanel Spacing="2">
                     <TextBlock x:Uid="Settings_Library"

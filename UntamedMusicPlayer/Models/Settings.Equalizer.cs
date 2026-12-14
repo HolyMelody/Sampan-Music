@@ -2,6 +2,18 @@ namespace UntamedMusicPlayer.Models;
 
 public static partial class Settings
 {
+    public static int ReverbMixPercent
+    {
+        get;
+        set
+        {
+            var safe = Math.Clamp(value, 0, 60);
+            if (field == safe) return;
+            field = safe;
+            _localSettingsService.SaveSettingAsync(nameof(ReverbMixPercent), safe);
+        }
+    }
+
     /// <summary>EQ 前级衰减；与用户的播放音量独立。</summary>
     public static double EqualizerPreampDb
     {

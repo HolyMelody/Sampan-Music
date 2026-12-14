@@ -241,8 +241,11 @@
     <value>属性</value>
   </data>
   <data name="PlayBar_Equalizer.Text" xml:space="preserve">
-    <value>均衡器 (敬请期待)</value>
+    <value>声音工作室</value>
   </data>
+  <data name="Settings_SoundStudio.Header" xml:space="preserve"><value>声音工作室</value></data>
+  <data name="Settings_SoundStudio.Description" xml:space="preserve"><value>古风、Pop、蓝调、R&amp;B 等音色，十段均衡器、DJ 调速/音高、响度归一化与空间混响</value></data>
+  <data name="Settings_SoundStudioButton.Content" xml:space="preserve"><value>调整声音</value></data>
   <data name="PlayBar_Speed.Text" xml:space="preserve">
     <value>速度</value>
   </data>
@@ -658,8 +661,59 @@
     <value>属性</value>
   </data>
   <data name="EqualizerDialog_Title.Text" xml:space="preserve">
-    <value>均衡器</value>
+    <value>声音工作室</value>
   </data>
+  <data name="EqualizerDialog_Description.Text" xml:space="preserve">
+    <value>均衡器、DJ 调控和空间效果均可单独启用与调节</value>
+  </data>
+  <data name="EqualizerDialog_TempoTitle.Text" xml:space="preserve">
+    <value>DJ 速度</value>
+  </data>
+  <data name="EqualizerDialog_TempoDescription.Text" xml:space="preserve">
+    <value>25–200% 调整速度；尽量保持音高。常规微调可从 90–110% 开始</value>
+  </data>
+  <data name="EqualizerDialog_PitchTitle.Text" xml:space="preserve">
+    <value>DJ 音高</value>
+  </data>
+  <data name="EqualizerDialog_PitchDescription.Text" xml:space="preserve">
+    <value>±6 半音独立调整；音高处理会增加少量 CPU 使用</value>
+  </data>
+  <data name="EqualizerDialog_ReverbTitle.Text" xml:space="preserve">
+    <value>空间混响</value>
+  </data>
+  <data name="EqualizerDialog_ReverbDescription.Text" xml:space="preserve">
+    <value>添加轻柔空间感；0% 为关闭</value>
+  </data>
+  <data name="EqualizerDialog_UserPresetName.PlaceholderText" xml:space="preserve">
+    <value>输入我的预设名称</value>
+  </data>
+  <data name="EqualizerDialog_UserPresetName.AutomationProperties.Name" xml:space="preserve">
+    <value>我的预设名称</value>
+  </data>
+  <data name="EqualizerDialog_SavePreset.Content" xml:space="preserve">
+    <value>保存预设</value>
+  </data>
+  <data name="EqualizerDialog_Reset" xml:space="preserve">
+    <value>全部归零</value>
+  </data>
+  <data name="EqualizerDialog_DeletePreset.Content" xml:space="preserve"><value>删除我的预设</value></data>
+  <data name="EqualizerDialog_PitchFormat" xml:space="preserve"><value>{0:+0.0;-0.0;0.0} 半音</value></data>
+  <data name="EqualizerDialog_PresetSaved" xml:space="preserve"><value>预设已保存</value></data>
+  <data name="EqualizerDialog_PresetDeleted" xml:space="preserve"><value>预设已删除</value></data>
+  <data name="EqualizerDialog_PresetNameReserved" xml:space="preserve"><value>这个名称属于内置风格，请换一个名称</value></data>
+  <data name="SoundPreset_Flat" xml:space="preserve"><value>平直</value></data>
+  <data name="SoundPreset_GuFeng" xml:space="preserve"><value>古风</value></data>
+  <data name="SoundPreset_Pop" xml:space="preserve"><value>流行 Pop</value></data>
+  <data name="SoundPreset_Blues" xml:space="preserve"><value>蓝调</value></data>
+  <data name="SoundPreset_RnB" xml:space="preserve"><value>R&amp;B</value></data>
+  <data name="SoundPreset_Vocal" xml:space="preserve"><value>人声</value></data>
+  <data name="SoundPreset_Jazz" xml:space="preserve"><value>爵士</value></data>
+  <data name="SoundPreset_Rock" xml:space="preserve"><value>摇滚</value></data>
+  <data name="SoundPreset_Electronic" xml:space="preserve"><value>电子</value></data>
+  <data name="SoundPreset_Acoustic" xml:space="preserve"><value>原声</value></data>
+  <data name="SoundPreset_Bass" xml:space="preserve"><value>低音</value></data>
+  <data name="SoundPreset_Classical" xml:space="preserve"><value>古典</value></data>
+  <data name="SoundPreset_Custom" xml:space="preserve"><value>自定义</value></data>
   <data name="EqualizerDialog_On" xml:space="preserve">
     <value>开</value>
   </data>
@@ -1136,4 +1190,28 @@
   <data name="EqualizerDialog_EffectivePreampFormat" xml:space="preserve">
     <value>实际前级 {0:0.0} dB</value>
   </data>
+  <data name="SoundPreset_Flat_Description" xml:space="preserve"><value>保持平直曲线，适合对照原始音色。</value></data>
+  <data name="SoundPreset_GuFeng_Description" xml:space="preserve"><value>轻抬低频与中高频，为古风人声和器乐提供一个柔和的调节起点。</value></data>
+  <data name="SoundPreset_Pop_Description" xml:space="preserve"><value>轻抬节奏与明亮度，适合流行音乐试听后微调。</value></data>
+  <data name="SoundPreset_Blues_Description" xml:space="preserve"><value>兼顾温暖低频与吉他、人声的存在感。</value></data>
+  <data name="SoundPreset_RnB_Description" xml:space="preserve"><value>偏向饱满低频和清晰节奏，适合 R&amp;B。</value></data>
+  <data name="SoundPreset_Vocal_Description" xml:space="preserve"><value>减少低频堆积，突出人声所在的中频。</value></data>
+  <data name="SoundPreset_Jazz_Description" xml:space="preserve"><value>温和调节低频和高频，适合爵士乐器与人声。</value></data>
+  <data name="SoundPreset_Rock_Description" xml:space="preserve"><value>加强低频节奏与高频冲击，适合摇滚试听后调整。</value></data>
+  <data name="SoundPreset_Electronic_Description" xml:space="preserve"><value>强调低频与高频，营造电子音乐的节奏感。</value></data>
+  <data name="SoundPreset_Acoustic_Description" xml:space="preserve"><value>轻微调整低频与清晰度，保留原声乐器的自然感。</value></data>
+  <data name="SoundPreset_Bass_Description" xml:space="preserve"><value>着重低频；小音箱或已偏重低频的耳机可降低提升量。</value></data>
+  <data name="SoundPreset_Classical_Description" xml:space="preserve"><value>温和拓展低频与高频，适合古典音乐试听后微调。</value></data>
+  <data name="SoundPreset_Custom_Description" xml:space="preserve"><value>当前为自己的 EQ 曲线。可输入名称保存；风格只保存十段增益，速度、音高和混响单独调节。</value></data>
+  <data name="EqualizerDialog_PresetNameInvalid" xml:space="preserve"><value>请输入 1–24 个字符的名称，不包含控制字符。</value></data>
+  <data name="SoundStudio_Power.OnContent" xml:space="preserve"><value>开</value></data>
+  <data name="SoundStudio_Power.OffContent" xml:space="preserve"><value>关</value></data>
+  <data name="SoundStudio_Power.AutomationProperties.Name" xml:space="preserve"><value>十段均衡器</value></data>
+  <data name="SoundStudio_Normalization.OnContent" xml:space="preserve"><value>开</value></data>
+  <data name="SoundStudio_Normalization.OffContent" xml:space="preserve"><value>关</value></data>
+  <data name="SoundStudio_Normalization.AutomationProperties.Name" xml:space="preserve"><value>响度归一化</value></data>
+  <data name="SoundStudio_Headroom.OnContent" xml:space="preserve"><value>开</value></data>
+  <data name="SoundStudio_Headroom.OffContent" xml:space="preserve"><value>关</value></data>
+  <data name="SoundStudio_Headroom.AutomationProperties.Name" xml:space="preserve"><value>自动保留峰值余量</value></data>
+  <data name="SoundStudio_Preamp.AutomationProperties.Name" xml:space="preserve"><value>前级增益（分贝）</value></data>
 </root>

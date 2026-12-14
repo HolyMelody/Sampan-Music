@@ -5,21 +5,19 @@
 </div>
 
 <p align="center">
-  <img alt="无羁 音乐播放器图标" width="128" align="center" src="/Docs/Images/Icon.png">
+  <img alt="Sampan Music 飞舟图标" width="128" align="center" src="/Docs/Images/Icon.png">
 </p>
 
 <h1 align="center">
-  无羁 音乐播放器
+  Sampan Music 飞舟
 </h1>
 
 <p align="center">
-一款现代化的在线和本地音乐播放器
+面向日常聆听的本地与在线音乐播放器，提供简单预设和可选的进阶声音调节
 </p>
 
 <p align="center">
-  <a href="https://apps.microsoft.com/detail/9ncfn17f3lxj?referrer=appbadge&mode=direct">
-    <img alt="Microsoft Store 下载按钮" src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="200"/>
-  </a>
+  当前桌面验证版为 Windows x64 便携版；请双击完整发布目录中的 `SampanMusic.exe`。
 </p>
 
 ---
@@ -30,18 +28,22 @@
 - 🌐 **在线音乐搜索** - 集成在线音乐 API，支持在线搜索、播放歌曲、专辑、歌单及艺术家
 - 🗂️ **智能音乐管理** - 按艺术家、专辑、歌单多维度分类，支持 M3U8 播放列表导入导出
 - 📝 **沉浸歌词体验** - 内嵌与灵动词岛双模式歌词显示，支持字体字号自定义
-- 🎛️ **专业音效控制** - 内置变速播放，支持 WASAPI 独占模式输出
+- 🎛️ **声音工作室** - 十段均衡器、古风 / Pop / 蓝调 / R&B 等 12 种风格预设、个人 EQ 预设、响度归一化、自动峰值余量、DJ 速度与音高、空间混响
 - 🎨 **精致视觉设计** - 多种云母、亚克力材质主题，封面取色动态背景，Q弹动效，优雅现代的界面
 - 🔄 **系统深度整合** - 系统媒体传输控制（SMTC）支持，文件关联启动，通知推送
 - 📋 **灵活队列管理** - 随机播放、单曲循环、列表循环，支持播放队列自由编辑
+
+声音工作室从 **设置 → 声音工作室** 打开。第一次使用可先选一个风格，再按需启用均衡器；个人 EQ 预设会保存在本机。详见[声音工作室快速上手](Docs/声音工作室快速上手.md)。当前播放器提供单曲播放链路上的 DJ 速度、音高与效果调节；双 Deck 混音、节拍网格、耳机 Cue 和交叉推子尚未交付。
 
 ## 📥 下载安装
 
 | 方式               | 链接                                                                                         | 说明               |
 | ------------------ | -------------------------------------------------------------------------------------------- | ------------------ |
-| **微软应用商店**   | [下载](https://apps.microsoft.com/detail/9ncfn17f3lxj)                                       | **推荐**，自动更新 |
+| **当前验证版**     | 使用完整的 x64 便携版发布目录，双击其中的 `SampanMusic.exe` | 便携版，双击启动 |
 | **Github Release** | [下载](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/releases) | 手动下载安装包     |
 | **123 云盘**       | [下载](https://www.123865.com/s/yvXSVv-j2mFd)                                                | 国内镜像源         |
+
+下方上游 GitHub / 云盘链接保留作历史资料，不包含本轮飞舟便携版交付。未签名 MSIX 仅是构建产物，不代表已经安装或升级。便携版请保留整个目录；本机桌面入口及验证结果见[交付记录](Docs/continuation-verification.md)。
 
 ### 选择合适的版本
 

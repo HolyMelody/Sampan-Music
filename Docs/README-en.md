@@ -5,21 +5,19 @@
 </div>
 
 <p align="center">
-  <img alt="Untamed Music Player Icon" width="128" align="center" src="Images/Icon.png">
+  <img alt="Sampan Music Feizhou icon" width="128" align="center" src="Images/Icon.png">
 </p>
 
 <h1 align="center">
-  Untamed Music Player
+  Sampan Music Feizhou
 </h1>
 
 <p align="center">
-A modern music player for online and local music streaming
+A local and online music player for everyday listening, with simple presets and optional advanced sound controls
 </p>
 
 <p align="center">
-  <a href="https://apps.microsoft.com/detail/9ncfn17f3lxj?referrer=appbadge&mode=direct">
-    <img alt="Microsoft Store Download Button" src="https://get.microsoft.com/images/en-us%20dark.svg" width="200"/>
-  </a>
+  The currently verified desktop build is a Windows x64 portable release. Double-click `SampanMusic.exe` inside its complete publish folder.
 </p>
 
 ---
@@ -34,20 +32,24 @@ A modern music player for online and local music streaming
   playlist import/export support
 - 📝 **Immersive Lyrics Experience** - Dual-mode lyrics display with embedded and floating options, supporting custom
   fonts
-- 🎛️ **Professional Audio Control** - Built-in variable speed playback with WASAPI exclusive mode output support
+- 🎛️ **Sound Studio** - Ten-band EQ, 12 tone presets including GuFeng, Pop, Blues and R&B, personal EQ presets, loudness normalization, automatic headroom, DJ tempo and pitch, and room reverb
 - 🎨 **Exquisite Visual Design** - Multiple Mica/Acrylic material themes, cover-based dynamic backgrounds, bouncy animation, elegant and
   modern interface
 - 🔄 **Deep System Integration** - System Media Transport Control (SMTC) support, file association launch, and
   notification push
 - 📋 **Flexible Queue Management** - Shuffle, single song repeat, playlist loop, and free queue editing
 
+Open Sound Studio from **Settings → Sound Studio**. Start with a tone preset and enable the equalizer as needed; personal EQ presets are saved locally. See the [Sound Studio quick start](声音工作室快速上手.md). The current player offers tempo, pitch, and effects on one playback chain. Dual-deck mixing, beat grids, headphone cueing, and a crossfader have not shipped.
+
 ## 📥 Download & Installation
 
 | Method              | Link                                                                                             | Notes                         |
 | ------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
-| **Microsoft Store** | [Download](https://apps.microsoft.com/detail/9ncfn17f3lxj)                                       | **Recommended**, auto updates |
+| **Verified build**  | Use the complete x64 portable publish folder and double-click `SampanMusic.exe` | Portable, direct launch |
 | **GitHub Release**  | [Download](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/releases) | Manual installation           |
 | **123 Cloud Drive** | [Download](https://www.123865.com/s/yvXSVv-j2mFd)                                                | Mirror source for China users |
+
+The upstream GitHub and cloud links are historical references and do not contain this local Sampan portable delivery. An unsigned MSIX is a build artifact, not an installed upgrade. Keep the complete portable folder; see the [delivery verification record](continuation-verification.md) for the verified desktop entry.
 
 ### Choose the Right Version
 

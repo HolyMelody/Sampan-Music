@@ -241,8 +241,11 @@
     <value>Properties</value>
   </data>
   <data name="PlayBar_Equalizer.Text" xml:space="preserve">
-    <value>Equalizer (Coming soon)</value>
+    <value>Sound Studio</value>
   </data>
+  <data name="Settings_SoundStudio.Header" xml:space="preserve"><value>Sound Studio</value></data>
+  <data name="Settings_SoundStudio.Description" xml:space="preserve"><value>GuFeng, Pop, Blues, R&amp;B and more; 10-band EQ, DJ tempo/pitch, loudness normalization and room reverb</value></data>
+  <data name="Settings_SoundStudioButton.Content" xml:space="preserve"><value>Adjust sound</value></data>
   <data name="PlayBar_Speed.Text" xml:space="preserve">
     <value>Speed</value>
   </data>
@@ -658,8 +661,59 @@
     <value>Properties</value>
   </data>
   <data name="EqualizerDialog_Title.Text" xml:space="preserve">
-    <value>Equalizer</value>
+    <value>Sound Studio</value>
   </data>
+  <data name="EqualizerDialog_Description.Text" xml:space="preserve">
+    <value>Equalizer, DJ controls and spatial effects can each be adjusted independently</value>
+  </data>
+  <data name="EqualizerDialog_TempoTitle.Text" xml:space="preserve">
+    <value>DJ tempo</value>
+  </data>
+  <data name="EqualizerDialog_TempoDescription.Text" xml:space="preserve">
+    <value>Adjust from 25–200%; pitch is preserved as closely as possible. Try 90–110% for subtle changes.</value>
+  </data>
+  <data name="EqualizerDialog_PitchTitle.Text" xml:space="preserve">
+    <value>DJ pitch</value>
+  </data>
+  <data name="EqualizerDialog_PitchDescription.Text" xml:space="preserve">
+    <value>Independent ±6 semitone control; pitch processing uses extra CPU</value>
+  </data>
+  <data name="EqualizerDialog_ReverbTitle.Text" xml:space="preserve">
+    <value>Room reverb</value>
+  </data>
+  <data name="EqualizerDialog_ReverbDescription.Text" xml:space="preserve">
+    <value>Add a subtle sense of space; 0% turns it off</value>
+  </data>
+  <data name="EqualizerDialog_UserPresetName.PlaceholderText" xml:space="preserve">
+    <value>Name my preset</value>
+  </data>
+  <data name="EqualizerDialog_UserPresetName.AutomationProperties.Name" xml:space="preserve">
+    <value>My preset name</value>
+  </data>
+  <data name="EqualizerDialog_SavePreset.Content" xml:space="preserve">
+    <value>Save preset</value>
+  </data>
+  <data name="EqualizerDialog_Reset" xml:space="preserve">
+    <value>Reset all</value>
+  </data>
+  <data name="EqualizerDialog_DeletePreset.Content" xml:space="preserve"><value>Delete my preset</value></data>
+  <data name="EqualizerDialog_PitchFormat" xml:space="preserve"><value>{0:+0.0;-0.0;0.0} semitones</value></data>
+  <data name="EqualizerDialog_PresetSaved" xml:space="preserve"><value>Preset saved</value></data>
+  <data name="EqualizerDialog_PresetDeleted" xml:space="preserve"><value>Preset deleted</value></data>
+  <data name="EqualizerDialog_PresetNameReserved" xml:space="preserve"><value>This name belongs to a built-in style. Choose another name.</value></data>
+  <data name="SoundPreset_Flat" xml:space="preserve"><value>Flat</value></data>
+  <data name="SoundPreset_GuFeng" xml:space="preserve"><value>GuFeng</value></data>
+  <data name="SoundPreset_Pop" xml:space="preserve"><value>Pop</value></data>
+  <data name="SoundPreset_Blues" xml:space="preserve"><value>Blues</value></data>
+  <data name="SoundPreset_RnB" xml:space="preserve"><value>R&amp;B</value></data>
+  <data name="SoundPreset_Vocal" xml:space="preserve"><value>Vocal</value></data>
+  <data name="SoundPreset_Jazz" xml:space="preserve"><value>Jazz</value></data>
+  <data name="SoundPreset_Rock" xml:space="preserve"><value>Rock</value></data>
+  <data name="SoundPreset_Electronic" xml:space="preserve"><value>Electronic</value></data>
+  <data name="SoundPreset_Acoustic" xml:space="preserve"><value>Acoustic</value></data>
+  <data name="SoundPreset_Bass" xml:space="preserve"><value>Bass</value></data>
+  <data name="SoundPreset_Classical" xml:space="preserve"><value>Classical</value></data>
+  <data name="SoundPreset_Custom" xml:space="preserve"><value>Custom</value></data>
   <data name="EqualizerDialog_On" xml:space="preserve">
     <value>On</value>
   </data>
@@ -1136,4 +1190,28 @@
   <data name="EqualizerDialog_EffectivePreampFormat" xml:space="preserve">
     <value>Effective preamp {0:0.0} dB</value>
   </data>
+  <data name="SoundPreset_Flat_Description" xml:space="preserve"><value>A flat curve for comparing with the original tone.</value></data>
+  <data name="SoundPreset_GuFeng_Description" xml:space="preserve"><value>A gentle starting point for GuFeng vocals and acoustic instruments.</value></data>
+  <data name="SoundPreset_Pop_Description" xml:space="preserve"><value>A gentle lift to rhythm and brightness for pop listening.</value></data>
+  <data name="SoundPreset_Blues_Description" xml:space="preserve"><value>Warm lows with presence for guitars and vocals.</value></data>
+  <data name="SoundPreset_RnB_Description" xml:space="preserve"><value>Fuller bass and rhythmic clarity for R&amp;B.</value></data>
+  <data name="SoundPreset_Vocal_Description" xml:space="preserve"><value>Reduce low-frequency buildup and bring vocals forward.</value></data>
+  <data name="SoundPreset_Jazz_Description" xml:space="preserve"><value>Gentle low and high-frequency shaping for jazz instruments and vocals.</value></data>
+  <data name="SoundPreset_Rock_Description" xml:space="preserve"><value>More bass rhythm and high-frequency attack for rock.</value></data>
+  <data name="SoundPreset_Electronic_Description" xml:space="preserve"><value>Emphasize lows and highs for electronic music.</value></data>
+  <data name="SoundPreset_Acoustic_Description" xml:space="preserve"><value>Subtle warmth and clarity for acoustic instruments.</value></data>
+  <data name="SoundPreset_Bass_Description" xml:space="preserve"><value>A bass-focused curve; reduce the boost on small speakers or bass-heavy headphones.</value></data>
+  <data name="SoundPreset_Classical_Description" xml:space="preserve"><value>Gentle low and high-frequency shaping for classical listening.</value></data>
+  <data name="SoundPreset_Custom_Description" xml:space="preserve"><value>Your EQ curve. Save it with a name; presets store ten band gains, while tempo, pitch and reverb stay independent.</value></data>
+  <data name="EqualizerDialog_PresetNameInvalid" xml:space="preserve"><value>Enter a name of 1–24 characters without control characters.</value></data>
+  <data name="SoundStudio_Power.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="SoundStudio_Power.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="SoundStudio_Power.AutomationProperties.Name" xml:space="preserve"><value>Ten-band equalizer</value></data>
+  <data name="SoundStudio_Normalization.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="SoundStudio_Normalization.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="SoundStudio_Normalization.AutomationProperties.Name" xml:space="preserve"><value>Loudness normalization</value></data>
+  <data name="SoundStudio_Headroom.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="SoundStudio_Headroom.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="SoundStudio_Headroom.AutomationProperties.Name" xml:space="preserve"><value>Automatic headroom</value></data>
+  <data name="SoundStudio_Preamp.AutomationProperties.Name" xml:space="preserve"><value>Preamp gain (dB)</value></data>
 </root>

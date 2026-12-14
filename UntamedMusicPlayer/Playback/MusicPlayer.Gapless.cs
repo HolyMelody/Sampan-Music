@@ -78,6 +78,7 @@ public sealed partial class MusicPlayer
         if (_gaplessApplyingTransition) return;
         if (e.PropertyName is nameof(SharedPlaybackState.CurrentBriefSong)
             or nameof(SharedPlaybackState.PlayQueueIndex) or nameof(SharedPlaybackState.Speed)
+            or nameof(SharedPlaybackState.PitchSemitones)
             or nameof(SharedPlaybackState.RepeatMode) or nameof(SharedPlaybackState.ShuffleMode))
             InvalidateGapless();
     }

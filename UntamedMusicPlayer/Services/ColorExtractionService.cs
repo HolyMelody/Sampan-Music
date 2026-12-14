@@ -1,21 +1,21 @@
 using Microsoft.Extensions.Logging;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 using UntamedMusicPlayer.Contracts.Services;
 using Windows.UI;
 using ZLinq;
 using ZLogger;
-using ColorThiefImageSharp = ColorThief.ImageSharp.ColorThief;
-using ImageSharpImage = SixLabors.ImageSharp.Image;
 
 namespace UntamedMusicPlayer.Services;
 
 /// <summary>
-/// 颜色提取服务，使用 ColorThief.ImageSharp 从图片中提取主色调
+/// 使用 Windows 图像解码器缩采样封面，再通过颜色直方图提取主色调。
 /// </summary>
 public sealed class ColorExtractionService : IColorExtractionService
 {
-    private const int ColorThiefQuality = 10;
-    private const bool IgnoreWhite = true;
+    private const int MaxImageBytes = 16 * 1024 * 1024;
+    private static readonly HttpClient ImageClient = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly ILogger _logger = LoggingService.CreateLogger<ColorExtractionService>();
 
     /// <summary>
@@ -26,14 +26,14 @@ public sealed class ColorExtractionService : IColorExtractionService
     /// <returns>主色调列表</returns>
     public async Task<List<Color>> ExtractColorsAsync(byte[] imageBytes, int maxColors = 8)
     {
-        if (imageBytes.Length == 0 || maxColors <= 0)
+        if (imageBytes.Length == 0 || imageBytes.Length > MaxImageBytes || maxColors <= 0)
         {
             return [];
         }
 
         try
         {
-            return await Task.Run(() => ExtractColorsWithColorThief(imageBytes, maxColors));
+            return await ExtractPaletteAsync(imageBytes, Math.Clamp(maxColors, 1, 16));
         }
         catch (Exception ex)
         {
@@ -52,9 +52,20 @@ public sealed class ColorExtractionService : IColorExtractionService
     {
         try
         {
-            using var httpClient = new HttpClient();
-            var imageBytes = await httpClient.GetByteArrayAsync(imageUrl);
-            return await ExtractColorsAsync(imageBytes, maxColors);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var response = await ImageClient.GetAsync(imageUrl, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > MaxImageBytes) return [];
+            await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var output = new MemoryStream();
+            var buffer = new byte[8192];
+            int read;
+            while ((read = await input.ReadAsync(buffer, deadline.Token)) > 0)
+            {
+                if (output.Length + read > MaxImageBytes) return [];
+                output.Write(buffer, 0, read);
+            }
+            return await ExtractColorsAsync(output.ToArray(), maxColors);
         }
         catch (Exception ex)
         {
@@ -107,24 +118,40 @@ public sealed class ColorExtractionService : IColorExtractionService
             .First();
     }
 
-    private static List<Color> ExtractColorsWithColorThief(byte[] imageBytes, int maxColors)
+    private static async Task<List<Color>> ExtractPaletteAsync(byte[] imageBytes, int maxColors)
     {
-        using var image = ImageSharpImage.Load<Rgba32>(imageBytes);
-        var palette = new ColorThiefImageSharp().GetPalette(
-            image,
-            maxColors,
-            ColorThiefQuality,
-            IgnoreWhite
-        );
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(imageBytes.AsBuffer());
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 ||
+            (ulong)decoder.PixelWidth * decoder.PixelHeight > 64_000_000) return [];
+        var scale = Math.Min(1, 96.0 / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+        var transform = new BitmapTransform
+        {
+            ScaledWidth = Math.Max(1u, (uint)(decoder.PixelWidth * scale)),
+            ScaledHeight = Math.Max(1u, (uint)(decoder.PixelHeight * scale)),
+            InterpolationMode = BitmapInterpolationMode.Linear,
+        };
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+            transform, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
+        return ExtractPalette(data.DetachPixelData(), maxColors);
+    }
 
-        return
-        [
-            .. palette
-                .AsValueEnumerable()
-                .OrderByDescending(color => color.Population)
-                .Take(maxColors)
-                .Select(color => Color.FromArgb(255, color.Color.R, color.Color.G, color.Color.B)),
-        ];
+    internal static List<Color> ExtractPalette(byte[] pixels, int maxColors)
+    {
+        var buckets = new Dictionary<int, (long R, long G, long B, int Count)>();
+        for (var i = 0; i + 3 < pixels.Length; i += 4)
+        {
+            var b = pixels[i]; var g = pixels[i + 1]; var r = pixels[i + 2];
+            if (pixels[i + 3] < 128 || (r > 245 && g > 245 && b > 245)) continue;
+            var key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+            var bin = buckets.GetValueOrDefault(key);
+            buckets[key] = (bin.R + r, bin.G + g, bin.B + b, bin.Count + 1);
+        }
+        return buckets.Values.OrderByDescending(bin => bin.Count).Take(Math.Clamp(maxColors, 0, 16))
+            .Select(bin => Color.FromArgb(255, (byte)(bin.R / bin.Count),
+                (byte)(bin.G / bin.Count), (byte)(bin.B / bin.Count))).ToList();
     }
 
     private static double CalculateLuminance(Color color)

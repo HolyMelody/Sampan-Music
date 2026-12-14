@@ -224,6 +224,8 @@ rcf/
 
 # Windows Store app package directories and files
 AppPackages/
+# Preserve but never commit the historical output from a missing path separator.
+/UntamedMusicPlayer/AppPackagesSampanMusic_x64_Test/
 BundleArtifacts/
 Package.StoreAssociation.xml
 _pkginfo.txt

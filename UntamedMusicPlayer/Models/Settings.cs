@@ -380,7 +380,7 @@ public static partial class Settings
         }
     }
     /// <summary>
-    /// 均衡器五段增益 (dB), 依次为 62Hz / 250Hz / 1kHz / 4kHz / 16kHz
+    /// 均衡器十段增益 (dB), 依次为 31Hz 至 16kHz
     /// </summary>
     public static double[] EqualizerBands
     {
@@ -390,10 +390,10 @@ public static partial class Settings
             field = value;
             _localSettingsService.SaveSettingAsync(nameof(EqualizerBands), value);
         }
-    } = [0, 0, 0, 0, 0];
+    } = new double[10];
 
     /// <summary>
-    /// 上一次用的均衡器预设 (0 为自定义)
+    /// 上一次用的均衡器预设 (0 为平直；最后一项为自定义)
     /// </summary>
     public static int EqualizerPreset
     {
@@ -407,6 +407,17 @@ public static partial class Settings
             }
         }
     } = 0;
+
+    /// <summary>Named user EQ curves in dB, saved independently from the built-in styles.</summary>
+    public static Dictionary<string, double[]> EqualizerUserPresets
+    {
+        get;
+        set
+        {
+            field = value ?? new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+            _localSettingsService.SaveSettingAsync(nameof(EqualizerUserPresets), field);
+        }
+    } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>
     /// 专注模式今日已累计的播放秒数
     /// </summary>
@@ -553,16 +564,29 @@ public static partial class Settings
             IsMoveNearby = await _localSettingsService.ReadSettingAsync<bool>(nameof(IsMoveNearby));
             EqualizerBands =
                 await _localSettingsService.ReadSettingAsync<double[]>(nameof(EqualizerBands))
-                ?? [0, 0, 0, 0, 0];
-            if (EqualizerBands.Length != 5)
+                ?? new double[10];
+            if (EqualizerBands.Length == 5)
             {
-                EqualizerBands = [0, 0, 0, 0, 0];
+                var oldBands = EqualizerBands;
+                EqualizerBands = [oldBands[0], oldBands[0], oldBands[1], oldBands[1], (oldBands[1] + oldBands[2]) / 2,
+                    oldBands[2], (oldBands[2] + oldBands[3]) / 2, oldBands[3], oldBands[4], oldBands[4]];
             }
+            else if (EqualizerBands.Length != 10) EqualizerBands = new double[10];
             EqualizerPreset = await _localSettingsService.ReadSettingAsync<int>(
                 nameof(EqualizerPreset)
             );
+            var userPresets = await _localSettingsService.ReadSettingAsync<Dictionary<string, double[]>>(
+                nameof(EqualizerUserPresets)
+            );
+            EqualizerUserPresets = (userPresets ?? new Dictionary<string, double[]>())
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value is { Length: 10 }
+                    && pair.Value.All(double.IsFinite))
+                .GroupBy(pair => pair.Key.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First().Value
+                    .Select(value => Math.Clamp(value, -12, 12)).ToArray(), StringComparer.OrdinalIgnoreCase);
             EqualizerPreampDb = await _localSettingsService.ReadSettingAsync<double>(nameof(EqualizerPreampDb));
             EqualizerAutoHeadroom = await _localSettingsService.ReadSettingAsync<bool?>(nameof(EqualizerAutoHeadroom)) ?? true;
+            ReverbMixPercent = await _localSettingsService.ReadSettingAsync<int?>(nameof(ReverbMixPercent)) ?? 0;
             IslandFocusDate = await _localSettingsService.ReadSettingAsync<string>(
                 nameof(IslandFocusDate)
             ) ?? "";
@@ -585,6 +609,7 @@ public static partial class Settings
             if (Data.MusicPlayer is not null)
             {
                 Data.MusicPlayer.RefreshEqualizer();
+                Data.MusicPlayer.RefreshSoundField();
             }
         });
     }

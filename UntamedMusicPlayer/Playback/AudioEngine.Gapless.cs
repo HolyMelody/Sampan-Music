@@ -43,6 +43,7 @@ public sealed partial class AudioEngine
             if (!NativeMethods.ConsumePreloadedTransition(out var id, out var duration, out var gap)) return null;
             _hasLoadedSong = true;
             _lastAppliedSpeed = _state.Speed;
+            _lastAppliedPitch = _state.PitchSemitones;
             LogOutputInfo();
             return new GaplessTransition(id, duration, gap);
         });

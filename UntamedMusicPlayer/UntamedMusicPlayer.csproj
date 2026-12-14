@@ -5,6 +5,7 @@
 		<TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 		<RootNamespace>UntamedMusicPlayer</RootNamespace>
 		<AssemblyName>SampanMusic</AssemblyName>
+		<Version>0.5.21</Version>
 		<AssemblyTitle>Sampan Music 飞舟</AssemblyTitle>
 		<FileDescription>Sampan Music 飞舟</FileDescription>
 		<Product>Sampan Music 飞舟</Product>
@@ -49,9 +50,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="ColorThief.ImageSharp" Version="1.0.0" />
-		<!-- ColorThief 带的是 2.1.3, 有中危漏洞提示; 显式提到已修补的 2.1.9 -->
-		<PackageReference Include="SixLabors.ImageSharp" Version="2.1.9" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
 		<PackageReference Include="CommunityToolkit.WinUI.Converters" Version="8.2.251219" />

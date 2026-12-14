@@ -30,6 +30,9 @@ public sealed partial class SharedPlaybackState : ObservableObject
     public partial double Speed { get; set; } = 1.0;
 
     [ObservableProperty]
+    public partial double PitchSemitones { get; set; } = 0.0;
+
+    [ObservableProperty]
     public partial TimeSpan CurrentPlayingTime { get; set; } = TimeSpan.Zero;
 
     [ObservableProperty]
@@ -71,12 +74,16 @@ public sealed partial class SharedPlaybackState : ObservableObject
             if (Settings.NotFirstUsed)
             {
                 Volume = await _localSettingsService.ReadSettingAsync<double>(nameof(Volume));
-                Speed = await _localSettingsService.ReadSettingAsync<double>(nameof(Speed));
+                var savedSpeed = await _localSettingsService.ReadSettingAsync<double>(nameof(Speed));
+                Speed = double.IsFinite(savedSpeed) && savedSpeed >= 0.25 && savedSpeed <= 2 ? savedSpeed : 1;
+                var savedPitch = await _localSettingsService.ReadSettingAsync<double>(nameof(PitchSemitones));
+                PitchSemitones = double.IsFinite(savedPitch) ? Math.Clamp(savedPitch, -6, 6) : 0;
             }
             else
             {
                 Volume = 100;
                 Speed = 1.0;
+                PitchSemitones = 0.0;
             }
         }
         catch { }
@@ -91,6 +98,7 @@ public sealed partial class SharedPlaybackState : ObservableObject
             await _localSettingsService.SaveSettingAsync(nameof(Volume), Volume);
             await _localSettingsService.SaveSettingAsync(nameof(IsMute), IsMute);
             await _localSettingsService.SaveSettingAsync(nameof(Speed), Speed);
+            await _localSettingsService.SaveSettingAsync(nameof(PitchSemitones), PitchSemitones);
         }
         catch { }
     }
