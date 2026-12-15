@@ -84,6 +84,14 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, uint attribute, ref int value, uint valueSize);
+
+    private const uint DwmwaWindowCornerPreference = 33;
+    private const uint DwmwaBorderColor = 34;
+    private const int DwmwcpDoNotRound = 1;
+    private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
 
@@ -116,6 +124,12 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
             Activate();
             return;
         }
+        // The capsule draws its own rounded edge. Suppress Windows 11's rectangular
+        // non-client border, which otherwise shows as a white frame around the island.
+        var noSystemCorners = DwmwcpDoNotRound;
+        _ = DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref noSystemCorners, sizeof(int));
+        var noSystemBorder = DwmColorNone;
+        _ = DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref noSystemBorder, sizeof(int));
         var previous = IntPtr.Zero;
         _ = SystemParametersInfo(SpiGetForegroundLockTimeout, 0, ref previous, 0);
         var zero = IntPtr.Zero;
@@ -200,7 +214,6 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
         var w = (int)Math.Round(CapsuleWidthDip * scale);
         var h = (int)Math.Round(CapsuleHeightDip * scale);
         AppWindow.Resize(new SizeInt32(w, h));
-
         RestorePosition(scale, w, h);
     }
 
@@ -651,93 +664,29 @@ public sealed partial class MiniPlayerWindow : WinUIEx.WindowEx
     private void BuildQueuePanel()
     {
         var queue = Data.PlayQueueManager.CurrentQueue;
-        QueueTitle.Text = queue.Count > 0 ? $"播放列表 · {queue.Count} 首" : "播放列表";
-        QueueList.Children.Clear();
+        QueueTitle.Text = queue.Count > 0 ? $"播放队列 · {queue.Count} 首" : "播放队列";
+        QueueList.ItemsSource = queue;
+        QueueEmptyText.Visibility = queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var currentIndex = Data.PlayState.PlayQueueIndex;
+        QueueList.SelectedIndex = currentIndex >= 0 && currentIndex < queue.Count ? currentIndex : -1;
+    }
 
-        if (queue.Count == 0)
+    private void QueueList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not IndexedPlayQueueSong item)
         {
-            QueueList.Children.Add(new TextBlock
-            {
-                Text = "队列里还没有歌，先去音乐库点一首",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x7C, 0x84, 0x98)),
-                Margin = new Thickness(6),
-                TextWrapping = TextWrapping.Wrap,
-            });
             return;
         }
 
-        for (var i = 0; i < queue.Count; i++)
+        QueuePanel.Visibility = Visibility.Collapsed;
+        try
         {
-            QueueList.Children.Add(BuildQueueRow(i, queue[i], i == Data.PlayState.PlayQueueIndex));
+            Data.MusicPlayer.PlaySongByIndexedInfo(item);
         }
-    }
-
-    /// <summary>
-    /// 队列里的一行：序号 + 歌名 - 歌手，播放中那首用米色标出来。
-    /// </summary>
-    private Button BuildQueueRow(int index, IndexedPlayQueueSong item, bool current)
-    {
-        var row = new Grid { ColumnSpacing = 8 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var number = new TextBlock
+        catch
         {
-            Text = (index + 1).ToString(CultureInfo.InvariantCulture),
-            FontSize = 11,
-            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x74, 0x7C, 0x8E)),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        var artists = item.Song.ArtistsStr?.Trim();
-        if (artists == "SongInfo_UnknownArtist".GetLocalized())
-        {
-            artists = null;
+            // 这首打不开就保持原来的播放，不要在岛上弹错误
         }
-        var title = new TextBlock
-        {
-            Text = string.IsNullOrEmpty(artists)
-                ? item.Song.Title
-                : $"{item.Song.Title} - {artists}",
-            FontSize = 12,
-            Foreground = new SolidColorBrush(
-                current
-                    ? Windows.UI.Color.FromArgb(0xFF, 0xD9, 0xC6, 0xA5)
-                    : Windows.UI.Color.FromArgb(0xFF, 0xE6, 0xE8, 0xEE)),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.NoWrap,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(number, 0);
-        Grid.SetColumn(title, 1);
-        row.Children.Add(number);
-        row.Children.Add(title);
-
-        var button = new Button
-        {
-            Content = row,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x00, 0x00, 0x00, 0x00)),
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(6),
-            CornerRadius = new CornerRadius(8),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Style = (Style)RootGrid.Resources["FlatIconButton"],
-        };
-        button.Click += (_, _) =>
-        {
-            QueuePanel.Visibility = Visibility.Collapsed;
-            try
-            {
-                Data.MusicPlayer.PlaySongByIndexedInfo(item);
-            }
-            catch
-            {
-                // 这首打不开就保持原来的播放，不要在岛上弹错误
-            }
-        };
-        return button;
     }
 
     private void Capsule_PointerPressed(object sender, PointerRoutedEventArgs e)

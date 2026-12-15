@@ -4,7 +4,6 @@
       xmlns:contract="using:UntamedMusicPlayer.Contracts.Models"
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:helper="using:UntamedMusicPlayer.Helpers"
-      xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       xmlns:playback="using:UntamedMusicPlayer.Playback"
       xmlns:ui="using:CommunityToolkit.WinUI"
@@ -370,8 +369,8 @@
                   helper:CurrentSongHighlightExtensions.IsPlayQueue="True"
                   helper:CurrentSongHighlightExtensions.NotPlayingBrush="{ThemeResource TextFillColorPrimaryBrush}"
                   helper:CurrentSongHighlightExtensions.PlayingBrush="{ThemeResource AccentTextFillColorTertiaryBrush}"
-                  helper:ListViewExtensions.ItemCornerRadius="8"
-                  helper:ListViewExtensions.ItemMargin="0,3,0,3"
+                  helper:ListViewExtensions.ItemCornerRadius="6"
+                  helper:ListViewExtensions.ItemMargin="0,1,0,1"
                   AllowDrop="True" CanDragItems="True"
                   CanReorderItems="True"
                   DragItemsCompleted="{x:Bind ViewModel.PlayQueueListView_DragItemsCompleted}"
@@ -383,13 +382,7 @@
                   ItemTemplate="{StaticResource PlayQueueListViewTemplate}"
                   ItemsSource="{x:Bind ViewModel.PlayQueue, Mode=OneWay}"
                   Loaded="PlayQueueListView_Loaded"
-                  SelectionMode="None">
-            <interactivity:Interaction.Behaviors>
-                <helper:AlternatingListViewBehavior AlternateBackground="{ThemeResource AlternateBackgroundBrush}"
-                                                    AlternateBorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                    AlternateBorderThickness="1"/>
-            </interactivity:Interaction.Behaviors>
-        </ListView>
+                  SelectionMode="None"/>
     </Grid>
 </Page>
 

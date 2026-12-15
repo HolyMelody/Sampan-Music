@@ -75,6 +75,10 @@
                             <KeyboardAccelerator Key="R" Modifiers="Control"/>
                         </NavigationViewItem.KeyboardAccelerators>
                     </NavigationViewItem>
+                    <NavigationViewItem x:Uid="Shell_RecentPlay"
+                                        AccessKey="NRP"
+                                        Icon="{ui:FontIcon FontFamily={StaticResource UntamedFontFamily}, Glyph=&#xE823;}"
+                                        Tag="RecentPlayPage"/>
                     <NavigationViewItem x:Name="FavoritesNavItem"
                                         x:Uid="Shell_Favorites"
                                         AccessKey="NF"
@@ -126,38 +130,6 @@
                        Navigating="{x:Bind ViewModel.NavigationFrame_Navigating}"/>
             </NavigationView>
 
-            <!--  播放队列：侧滑面板，跟歌单分开——这里只有这次播放的序列  -->
-            <Border x:Name="QueuePanel"
-                    Width="420"
-                    Margin="0,52,12,176"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Stretch"
-                    Canvas.ZIndex="2"
-                    Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="16"
-                    Visibility="Collapsed">
-                <Border.Shadow>
-                    <ThemeShadow/>
-                </Border.Shadow>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <Grid Padding="20,16,10,8" ColumnSpacing="8">
-                        <TextBlock FontSize="15" FontWeight="SemiBold" Text="播放队列"/>
-                        <Button HorizontalAlignment="Right"
-                                Background="Transparent" BorderThickness="0"
-                                Click="QueuePanelClose_Click"
-                                ToolTipService.ToolTip="关闭">
-                            <FontIcon FontFamily="{StaticResource UntamedFontFamily}" FontSize="12" Glyph="&#xE711;"/>
-                        </Button>
-                    </Grid>
-                    <Frame x:Name="QueueFrame" Grid.Row="1"/>
-                </Grid>
-            </Border>
         </Grid>
     </Grid>
 </Page>

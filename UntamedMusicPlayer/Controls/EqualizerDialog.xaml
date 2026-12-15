@@ -25,28 +25,14 @@
 
     <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Width="380" Spacing="14" Margin="0,0,12,0">
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="2">
-                <TextBlock x:Uid="EqualizerDialog_Title" FontSize="18"/>
-                <TextBlock FontSize="11"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                           TextWrapping="Wrap"
-                           x:Uid="EqualizerDialog_Description"/>
-            </StackPanel>
-            <ToggleSwitch x:Name="PowerSwitch"
-                          x:Uid="SoundStudio_Power"
-                          Grid.Column="1"
-                          AutomationProperties.Name="十段均衡器"
-                          HorizontalAlignment="Right"
-                          IsOn="{x:Bind IsEqualizerOn, Mode=TwoWay}"
-                          OffContent="关"
-                          OnContent="开"
-                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
-        </Grid>
+        <TextBlock x:Uid="EqualizerDialog_VolumeSection" FontSize="14" FontWeight="SemiBold"/>
+        <StackPanel Spacing="2">
+            <TextBlock x:Uid="EqualizerDialog_Title" FontSize="18"/>
+            <TextBlock FontSize="11"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       TextWrapping="Wrap"
+                       x:Uid="EqualizerDialog_Description"/>
+        </StackPanel>
 
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
@@ -73,6 +59,8 @@
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
                 <TextBlock x:Uid="EqualizerDialog_PreampTitle" FontSize="13"/>
+                <TextBlock x:Uid="EqualizerDialog_PreampDescription" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
                 <Slider x:Name="PreampSlider" Minimum="-24" Maximum="0"
                         x:Uid="SoundStudio_Preamp"
                         SmallChange="0.5" StepFrequency="0.5" Value="0"
@@ -102,6 +90,25 @@
                           Style="{StaticResource ReverseToggleSwitchStyle}"/>
         </Grid>
 
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Uid="EqualizerDialog_ToneSection" FontSize="14" FontWeight="SemiBold"
+                       VerticalAlignment="Center"/>
+            <ToggleSwitch x:Name="PowerSwitch"
+                          x:Uid="SoundStudio_Power"
+                          Grid.Column="1"
+                          AutomationProperties.Name="十段均衡器"
+                          HorizontalAlignment="Right"
+                          IsOn="{x:Bind IsEqualizerOn, Mode=TwoWay}"
+                          OffContent="关"
+                          OnContent="开"
+                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
+        </Grid>
+        <TextBlock x:Uid="EqualizerDialog_ToneDescription" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
         <ComboBox x:Name="PresetBox"
                   AutomationProperties.Name="风格音色预设"
                   Width="150"
@@ -131,6 +138,9 @@
                     Click="DeleteUserPreset_Click" IsEnabled="False"/>
         </Grid>
 
+        <TextBlock x:Uid="EqualizerDialog_DjSection" FontSize="14" FontWeight="SemiBold"/>
+        <TextBlock x:Uid="EqualizerDialog_DjDescription" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
         <StackPanel Spacing="4">
             <Grid>
                 <TextBlock x:Uid="EqualizerDialog_TempoTitle" FontSize="13"/>

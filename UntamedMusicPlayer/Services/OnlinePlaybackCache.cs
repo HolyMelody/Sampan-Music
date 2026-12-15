@@ -60,6 +60,25 @@ public static class OnlinePlaybackCache
         catch { return false; }
     }
 
+    /// <summary>Checks whether the current quality has a complete local playback copy without touching LRU metadata.</summary>
+    public static bool HasCachedFile(IBriefSongInfoBase song, int qualityLevel)
+    {
+        if (song is not IBriefOnlineSongInfo online) return false;
+        var key = GetKeyPath(online, qualityLevel);
+        if (key is null) return false;
+        try
+        {
+            lock (Gate)
+            {
+                return Directory.Exists(Root)
+                    && Directory.EnumerateFiles(Root, Path.GetFileName(key) + ".*")
+                        .Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
+                        .Any(file => new FileInfo(file).Length >= MinimumValidBytes);
+            }
+        }
+        catch { return false; }
+    }
+
     /// <summary>Starts a best-effort background fill. Playback continues directly from the source URL.
     /// A temporary file becomes visible only after a complete, successful response.</summary>
     public static void Prefetch(IBriefSongInfoBase song, string streamUrl, int qualityLevel)

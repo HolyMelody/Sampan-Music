@@ -53,41 +53,26 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
     }
 
     /// <summary>
-    /// 播放队列：从播放条打开，右侧滑出，跟「播放列表」（持久歌单）彻底分开。
+    /// Open the playback queue in the primary content frame so the play-bar
+    /// entry always has a visible destination.
     /// </summary>
-    public void ToggleQueuePanel()
+    public void OpenQueuePage()
     {
-        if (QueuePanel.Visibility == Visibility.Visible)
+        Navigate(nameof(PlayQueuePage), "", new SuppressNavigationTransitionInfo());
+
+        // The lyric detail view replaces the outer frame. Navigating the shell's
+        // inner frame alone leaves the queue hidden behind that view.
+        if (Data.MainWindow is { } window && !ReferenceEquals(window.GetShellFrame().Content, this))
         {
-            QueuePanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-        if (QueueFrame.Content is null)
-        {
-            QueueFrame.Navigate(
-                typeof(PlayQueuePage),
-                null,
-                new SuppressNavigationTransitionInfo()
-            );
-            if (QueueFrame.Content is PlayQueuePage queuePage)
+            window.GetShellFrame().Content = this;
+            if (Data.RootPlayBarViewModel is { } playBar)
             {
-                queuePage.EnterCompactMode();
+                playBar.IsDetail = false;
             }
+            Data.LyricPage?.Dispose();
+            Data.LyricPage = null;
+            CurrentSongHighlightExtensions.ReactivateHighlightForPage(this);
         }
-        QueuePanel.Visibility = Visibility.Visible;
-    }
-
-    private void QueueAddButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (QueueFrame.Content is PlayQueuePage queuePage)
-        {
-            queuePage.ShowAddFilesFlyout();
-        }
-    }
-
-    private void QueuePanelClose_Click(object sender, RoutedEventArgs e)
-    {
-        QueuePanel.Visibility = Visibility.Collapsed;
     }
 
     private void QueueAccelerator_Invoked(
@@ -96,7 +81,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
     )
     {
         args.Handled = true;
-        ToggleQueuePanel();
+        OpenQueuePage();
     }
 
     private void ShellPage_Unloaded(object sender, RoutedEventArgs e)
@@ -146,6 +131,8 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
                 nameof(MusicLibraryPage)
                 or nameof(LocalAlbumDetailPage)
                 or nameof(LocalArtistDetailPage) => nameof(MusicLibraryPage),
+
+                nameof(RecentPlayPage) => nameof(RecentPlayPage),
 
                 nameof(PlayQueuePage) => nameof(PlayQueuePage),
                 nameof(PlayListsPage) or nameof(PlayListDetailPage) => nameof(PlayListsPage),
@@ -229,6 +216,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
                 nameof(HomePage) => typeof(HomePage),
                 nameof(SearchPage) => typeof(SearchPage),
                 nameof(MusicLibraryPage) => typeof(MusicLibraryPage),
+                nameof(RecentPlayPage) => typeof(RecentPlayPage),
                 nameof(PlayQueuePage) => typeof(PlayQueuePage),
                 nameof(PlayListsPage) => typeof(PlayListsPage),
                 nameof(PlayListDetailPage) => typeof(PlayListDetailPage),
@@ -252,6 +240,7 @@ public sealed partial class ShellPage : Page, IRecipient<HavePlaylistMessage>
             nameof(HomePage) => typeof(HomePage),
             nameof(SearchPage) => typeof(SearchPage),
             nameof(MusicLibraryPage) => typeof(MusicLibraryPage),
+            nameof(RecentPlayPage) => typeof(RecentPlayPage),
             nameof(PlayQueuePage) => typeof(PlayQueuePage),
             nameof(PlayListsPage) => typeof(PlayListsPage),
             nameof(SourceSettingsPage) => typeof(SourceSettingsPage),

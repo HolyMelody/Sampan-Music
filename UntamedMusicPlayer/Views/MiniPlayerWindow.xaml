@@ -3,6 +3,7 @@
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                  xmlns:playback="using:UntamedMusicPlayer.Playback"
                   xmlns:winuiex="using:WinUIEx"
                   Closed="Window_Closed"
                   mc:Ignorable="d">
@@ -65,7 +66,7 @@
             </Style>
         </Grid.Resources>
 
-        <!--  深黑磨砂胶囊：外留 1px 透明边，圆角才有抗锯齿的余地  -->
+        <!--  深黑磨砂胶囊：外留 1px 透明边，让 XAML 圆角保持平滑抗锯齿  -->
         <Border x:Name="Capsule"
                 Margin="1"
                 CornerRadius="24"
@@ -510,7 +511,7 @@
                 </Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="2,0,2,6">
                     <TextBlock x:Name="QueueTitle"
-                               Text="播放列表"
+                               Text="播放队列"
                                FontSize="12"
                                Foreground="#B6BDCC"
                                VerticalAlignment="Center"/>
@@ -526,11 +527,51 @@
                         <FontIcon FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#AEB6C6" Glyph="&#xE711;"/>
                     </Button>
                 </Grid>
-                <ScrollViewer Grid.Row="1"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="QueueList" Spacing="1"/>
-                </ScrollViewer>
+                <Grid Grid.Row="1">
+                    <ListView x:Name="QueueList"
+                              IsItemClickEnabled="True"
+                              SelectionMode="Single"
+                              ItemContainerTransitions="{x:Null}"
+                              ItemClick="QueueList_ItemClick"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Padding="0">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="MinHeight" Value="34"/>
+                                <Setter Property="Padding" Value="2,0"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="playback:IndexedPlayQueueSong">
+                                <Grid Padding="4,5">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{x:Bind Song.Title}"
+                                                   FontSize="12"
+                                                   Foreground="#FFE6E8EE"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"/>
+                                        <TextBlock Text="{x:Bind Song.ArtistsStr}"
+                                                   FontSize="10"
+                                                   Foreground="#FF8D95A6"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="QueueEmptyText"
+                               Text="队列里还没有歌曲，先去音乐库添加一些音乐。"
+                               FontSize="12"
+                               Foreground="#FF7C8498"
+                               Margin="8"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Top"
+                               IsHitTestVisible="False"
+                               Visibility="Collapsed"/>
+                </Grid>
             </Grid>
 
             <!--  ≡ 放在最上层：列表铺满胶囊时它仍然露在最前，点一下就能收起  -->

@@ -126,6 +126,36 @@
   <data name="Shell_MusicLibrary.Content" xml:space="preserve">
     <value>Music library</value>
   </data>
+  <data name="Shell_RecentPlay.Content" xml:space="preserve">
+    <value>Recently played</value>
+  </data>
+  <data name="RecentPlay_Title.Text" xml:space="preserve">
+    <value>Recently played</value>
+  </data>
+  <data name="RecentPlay_Description.Text" xml:space="preserve">
+    <value>Tracks cached on this device are shown at full brightness; online only tracks are dimmed and can still play while connected.</value>
+  </data>
+  <data name="RecentPlay_TrackHeader.Text" xml:space="preserve">
+    <value>Track</value>
+  </data>
+  <data name="RecentPlay_ArtistHeader.Text" xml:space="preserve">
+    <value>Artist</value>
+  </data>
+  <data name="RecentPlay_CacheHeader.Text" xml:space="preserve">
+    <value>Local status</value>
+  </data>
+  <data name="RecentPlay_DurationHeader.Text" xml:space="preserve">
+    <value>Length</value>
+  </data>
+  <data name="RecentPlay_Empty.Text" xml:space="preserve">
+    <value>No listening history yet. Songs you play will appear here.</value>
+  </data>
+  <data name="RecentPlay_Cached" xml:space="preserve">
+    <value>Cached</value>
+  </data>
+  <data name="RecentPlay_OnlineOnly" xml:space="preserve">
+    <value>Online</value>
+  </data>
   <data name="Shell_PlayQueue.Content" xml:space="preserve">
     <value>Play queue</value>
   </data>
@@ -663,6 +693,12 @@
   <data name="EqualizerDialog_Title.Text" xml:space="preserve">
     <value>Sound Studio</value>
   </data>
+  <data name="EqualizerDialog_VolumeSection.Text" xml:space="preserve"><value>Volume and protection</value></data>
+  <data name="EqualizerDialog_PreampDescription.Text" xml:space="preserve"><value>Lower the overall input level to leave room for loud recordings or EQ boosts.</value></data>
+  <data name="EqualizerDialog_ToneSection.Text" xml:space="preserve"><value>Tone styles and equalizer</value></data>
+  <data name="EqualizerDialog_ToneDescription.Text" xml:space="preserve"><value>Choose a style to audition, then fine-tune it for your headphones, speakers, and taste. Presets are starting points and do not change the audio file.</value></data>
+  <data name="EqualizerDialog_DjSection.Text" xml:space="preserve"><value>DJ controls and room effect</value></data>
+  <data name="EqualizerDialog_DjDescription.Text" xml:space="preserve"><value>Speed, pitch, and reverb affect playback immediately. Make small changes; return to 100%, 0 semitones, and 0% reverb if the sound becomes distorted or unnatural.</value></data>
   <data name="EqualizerDialog_Description.Text" xml:space="preserve">
     <value>Equalizer, DJ controls and spatial effects can each be adjusted independently</value>
   </data>

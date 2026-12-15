@@ -92,6 +92,7 @@ public sealed partial class App : Application
                     services.AddTransient<SettingsViewModel>();
                     services.AddTransient<SourceSettingsViewModel>();
                     services.AddTransient<HomeViewModel>();
+                    services.AddTransient<RecentPlayViewModel>();
                     services.AddTransient<SearchViewModel>();
                     services.AddTransient<MusicLibraryViewModel>();
                     services.AddTransient<PlayQueueViewModel>();

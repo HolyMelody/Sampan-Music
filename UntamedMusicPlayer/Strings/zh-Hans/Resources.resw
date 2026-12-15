@@ -126,6 +126,36 @@
   <data name="Shell_MusicLibrary.Content" xml:space="preserve">
     <value>音乐库</value>
   </data>
+  <data name="Shell_RecentPlay.Content" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="RecentPlay_Title.Text" xml:space="preserve">
+    <value>最近播放</value>
+  </data>
+  <data name="RecentPlay_Description.Text" xml:space="preserve">
+    <value>已缓存在本机的歌曲正常显示；仅在线的歌曲会变暗，联网后仍可播放。</value>
+  </data>
+  <data name="RecentPlay_TrackHeader.Text" xml:space="preserve">
+    <value>歌曲</value>
+  </data>
+  <data name="RecentPlay_ArtistHeader.Text" xml:space="preserve">
+    <value>歌手</value>
+  </data>
+  <data name="RecentPlay_CacheHeader.Text" xml:space="preserve">
+    <value>本地状态</value>
+  </data>
+  <data name="RecentPlay_DurationHeader.Text" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="RecentPlay_Empty.Text" xml:space="preserve">
+    <value>还没有播放记录。听过的歌曲会保存在这里。</value>
+  </data>
+  <data name="RecentPlay_Cached" xml:space="preserve">
+    <value>已缓存</value>
+  </data>
+  <data name="RecentPlay_OnlineOnly" xml:space="preserve">
+    <value>仅在线</value>
+  </data>
   <data name="Shell_PlayQueue.Content" xml:space="preserve">
     <value>播放队列</value>
   </data>
@@ -774,6 +804,24 @@
   <data name="EqualizerDialog_PreampTitle.Text" xml:space="preserve">
     <value>前级增益</value>
   </data>
+  <data name="EqualizerDialog_VolumeSection.Text" xml:space="preserve">
+    <value>音量与保护</value>
+  </data>
+  <data name="EqualizerDialog_PreampDescription.Text" xml:space="preserve">
+    <value>整体降低输入音量，为较响的录音或均衡器提升留出余量。</value>
+  </data>
+  <data name="EqualizerDialog_ToneSection.Text" xml:space="preserve">
+    <value>风格音色与均衡器</value>
+  </data>
+  <data name="EqualizerDialog_ToneDescription.Text" xml:space="preserve">
+    <value>先选一种风格试听，再按耳机、音箱和个人喜好微调。每个预设只是起点，不会改变原始音频文件。</value>
+  </data>
+  <data name="EqualizerDialog_DjSection.Text" xml:space="preserve">
+    <value>DJ 调控与空间效果</value>
+  </data>
+  <data name="EqualizerDialog_DjDescription.Text" xml:space="preserve">
+    <value>调速、调音高和混响会即时作用于当前播放。建议先小幅调整，出现失真或不自然时回到 100%、0 半音和 0% 混响。</value>
+  </data>
   <data name="EqualizerDialog_AutoHeadroomTitle.Text" xml:space="preserve">
     <value>自动保留峰值余量</value>
   </data>
@@ -1191,17 +1239,17 @@
     <value>实际前级 {0:0.0} dB</value>
   </data>
   <data name="SoundPreset_Flat_Description" xml:space="preserve"><value>保持平直曲线，适合对照原始音色。</value></data>
-  <data name="SoundPreset_GuFeng_Description" xml:space="preserve"><value>轻抬低频与中高频，为古风人声和器乐提供一个柔和的调节起点。</value></data>
-  <data name="SoundPreset_Pop_Description" xml:space="preserve"><value>轻抬节奏与明亮度，适合流行音乐试听后微调。</value></data>
-  <data name="SoundPreset_Blues_Description" xml:space="preserve"><value>兼顾温暖低频与吉他、人声的存在感。</value></data>
-  <data name="SoundPreset_RnB_Description" xml:space="preserve"><value>偏向饱满低频和清晰节奏，适合 R&amp;B。</value></data>
-  <data name="SoundPreset_Vocal_Description" xml:space="preserve"><value>减少低频堆积，突出人声所在的中频。</value></data>
-  <data name="SoundPreset_Jazz_Description" xml:space="preserve"><value>温和调节低频和高频，适合爵士乐器与人声。</value></data>
-  <data name="SoundPreset_Rock_Description" xml:space="preserve"><value>加强低频节奏与高频冲击，适合摇滚试听后调整。</value></data>
-  <data name="SoundPreset_Electronic_Description" xml:space="preserve"><value>强调低频与高频，营造电子音乐的节奏感。</value></data>
-  <data name="SoundPreset_Acoustic_Description" xml:space="preserve"><value>轻微调整低频与清晰度，保留原声乐器的自然感。</value></data>
-  <data name="SoundPreset_Bass_Description" xml:space="preserve"><value>着重低频；小音箱或已偏重低频的耳机可降低提升量。</value></data>
-  <data name="SoundPreset_Classical_Description" xml:space="preserve"><value>温和拓展低频与高频，适合古典音乐试听后微调。</value></data>
+  <data name="SoundPreset_GuFeng_Description" xml:space="preserve"><value>轻轻加厚低音和乐器的主体感，再提亮人声与弦乐细节，适合先试听古风歌曲；觉得齿音或笛声刺耳时可减小高频。</value></data>
+  <data name="SoundPreset_Pop_Description" xml:space="preserve"><value>稍微加强节奏低音和高音亮度，让流行编曲更有活力；若声音变薄或太亮，可回到平直或降低对应频段。</value></data>
+  <data name="SoundPreset_Blues_Description" xml:space="preserve"><value>保留温暖低音，同时让吉他和人声更容易听清；适合布鲁斯试听，不喜欢厚重感时降低低频。</value></data>
+  <data name="SoundPreset_RnB_Description" xml:space="preserve"><value>强调饱满低音和清楚的人声节奏，适合 R&amp;B；低音轰鸣时减小低频提升。</value></data>
+  <data name="SoundPreset_Vocal_Description" xml:space="preserve"><value>收住容易盖住人声的低音，突出说话和演唱所在的中频；适合人声不够清楚时试听。</value></data>
+  <data name="SoundPreset_Jazz_Description" xml:space="preserve"><value>温和补足低音与高音细节，让贝斯、钢琴、铜管和人声保持平衡；喜欢原始录音时选平直。</value></data>
+  <data name="SoundPreset_Rock_Description" xml:space="preserve"><value>加强鼓和贝斯的冲击，也提亮吉他边缘；觉得刺耳或轰头时把高频或低频拉回一些。</value></data>
+  <data name="SoundPreset_Electronic_Description" xml:space="preserve"><value>突出电子鼓点的低音和合成器高音，增强节拍感；小音箱播放时建议少加低频。</value></data>
+  <data name="SoundPreset_Acoustic_Description" xml:space="preserve"><value>轻微加强木吉他、钢琴等原声乐器的厚度和清晰度，尽量保留自然听感。</value></data>
+  <data name="SoundPreset_Bass_Description" xml:space="preserve"><value>明显加强低音，适合喜欢厚重鼓点的听感；可能更容易失真，小音箱或低音已很重的耳机请少量使用。</value></data>
+  <data name="SoundPreset_Classical_Description" xml:space="preserve"><value>轻轻拓展低音和高音细节，适合交响与独奏试听；如果觉得音色变薄，可减小高频提升。</value></data>
   <data name="SoundPreset_Custom_Description" xml:space="preserve"><value>当前为自己的 EQ 曲线。可输入名称保存；风格只保存十段增益，速度、音高和混响单独调节。</value></data>
   <data name="EqualizerDialog_PresetNameInvalid" xml:space="preserve"><value>请输入 1–24 个字符的名称，不包含控制字符。</value></data>
   <data name="SoundStudio_Power.OnContent" xml:space="preserve"><value>开</value></data>

@@ -46,6 +46,17 @@ public sealed partial class RootPlayBarView : UserControl
         RefreshQualityLabel();
     }
 
+    private void QueueButton_Click(object sender, RoutedEventArgs e)
+    {
+        var shell = Data.ShellPage;
+        if (shell is null)
+        {
+            return;
+        }
+
+        shell.OpenQueuePage();
+    }
+
     public void RefreshQualityLabel()
     {
         if (QualityChipText is not null)

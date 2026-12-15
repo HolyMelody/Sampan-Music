@@ -1,9 +1,19 @@
 # Sampan Music continuation verification
 
-**Current portable desktop delivery:** Batch 5, version `0.5.21.0` in `D:/Melody/SampanMusic-Studio-0.5.21-Final/`. Double-click `SampanMusic.exe` in this complete folder, or use the desktop `Sampan Music 飞舟` shortcut. Batch 4 is retained as a rollback build. Earlier batches record historical verification boundaries.
+**Current portable desktop delivery:** version `0.5.29.0` in `D:/Melody/SampanMusic-Studio-0.5.29-Final/`. Double-click `SampanMusic.exe` in this complete folder, or use the desktop `Sampan Music 飞舟` shortcut. It is an unsigned portable EXE that has been launched directly; this is not an installed MSIX. Older portable folders still used by running `0.5.26.0` and `0.5.27.0` processes are retained until those processes exit. Earlier batches record historical verification boundaries.
 
 Date: 2026-12-15 (Asia/Shanghai)
 Branch: `main`
+
+## Batch 6: current queue entry and single active desktop target
+
+- **BASELINE:** Started from `main` at `a15c51c51ae0f1927c568a482f2cd0ed5c6e25e7`; all pre-existing worktree edits were preserved.
+- **PORTABLE BUILD AND LAUNCH:** `tools/build-portable.ps1` completed successfully for `D:/Melody/SampanMusic-Studio-0.5.29-Final/`. EXE version `0.5.29.0`, SHA256 `0D9EAA0571DDDA5AD59B2F912882829FE388123DFB34D8BC909C278666923D2A`, Authenticode `NotSigned`. Started the EXE directly (PID `24976`); the process remained responsive and its window showed Sampan Music branding. The release folder contains .NET runtime files and Windows App Runtime bootstrap components. This confirms launch on this machine, not installation or universal runtime availability.
+- **QUEUE UI CHECK:** From the live `0.5.29` window, the queue button was found by its `QueueButton` automation ID, clicked, and a fresh screenshot showed the `播放队列` page and song rows. This verifies the home-page queue entry. Opening the queue specifically from lyric detail was not independently verified.
+- **REGRESSIONS:** Cache regression passed `27/27`; lyrics regression passed `11/11`. The portable build completed successfully with compiler/XAML warnings. No physical audio-output or full playback-quality test was performed.
+- **DESKTOP SHORTCUT:** Backed up the previous `E:/Users/xyh/Desktop/Sampan Music 飞舟.lnk` as `E:/Users/xyh/Desktop/Sampan Music 飞舟.lnk.backup-20261215-0529`, SHA256 `F813E855CDA3D5F30704F21AC3908CFAA18C9523353CF1389F230D8CEB4AE9F9`. Updated the shortcut to the verified `0.5.29` EXE and working directory; COM readback confirmed both values.
+- **INACTIVE RELEASE CLEANUP:** Removed 13 inactive portable output folders from versions `0.5.17` through `0.5.25` and `0.5.28`. The `0.5.26` (PID `10620`) and `0.5.27` (PID `24348`) processes were still running, so their folders were retained to avoid interrupting playback. `0.5.29` (PID `24976`) is the shortcut target. No player process was stopped.
+- **LIMITATIONS:** The EXE is unsigned and no MSIX install, certificate trust change, or system trust change was performed. The desktop shortcut now launches the verified portable build. The old Start menu registration and professional DJ gaps remain as documented below.
 
 ## Batch 5: final portable entry and everyday Sound Studio usability
 

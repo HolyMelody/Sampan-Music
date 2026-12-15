@@ -512,7 +512,7 @@
             <!--  播放队列  -->
             <Button x:Name="QueueButton" x:Uid="PlayBar_Queue"
                     AccessKey="Q"
-                    Click="{x:Bind ViewModel.QueueButton_Click}"
+                    Click="QueueButton_Click"
                     Style="{StaticResource MenuButtonStyle}"
                     ToolTipService.ToolTip="播放队列 (Ctrl+Q)">
                 <FontIcon FontFamily="{StaticResource UntamedFontFamily}"

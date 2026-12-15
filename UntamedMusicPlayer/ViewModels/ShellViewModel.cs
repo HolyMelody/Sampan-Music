@@ -69,6 +69,12 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             SelectedItem = navView.MenuItems[2];
         }
+        else if (CurrentPage is nameof(RecentPlayPage))
+        {
+            SelectedItem = navView.MenuItems
+                .OfType<NavigationViewItem>()
+                .FirstOrDefault(item => $"{item.Tag}" == nameof(RecentPlayPage));
+        }
         else if (CurrentPage is nameof(PlayListsPage))
         {
             SelectedItem = navView.MenuItems

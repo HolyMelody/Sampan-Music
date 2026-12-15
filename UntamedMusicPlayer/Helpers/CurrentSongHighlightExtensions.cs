@@ -254,8 +254,13 @@ public static class CurrentSongHighlightExtensions
             ? (GetPlayingBrush(listView), Visibility.Visible)
             : (GetNotPlayingBrush(listView), Visibility.Collapsed);
 
-        // 查找并更新所有文本块的前景色
-        UpdateTextBlocksForeground(grid, brush, visibility);
+        // 队列行只强调当前曲名和播放指示，元数据保持主题默认色，避免整行同时染成强调色。
+        var textBrush = isCurrentlyPlaying && isPlayQueue ? GetNotPlayingBrush(listView) : brush;
+        UpdateTextBlocksForeground(grid, textBrush, visibility);
+        if (isCurrentlyPlaying && isPlayQueue && grid.FindName("TitleText") is TextBlock titleText)
+        {
+            titleText.Foreground = brush;
+        }
     }
 
     private static bool IsCurrentlyPlaying(

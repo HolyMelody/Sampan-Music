@@ -147,7 +147,7 @@ public sealed partial class RootPlayBarViewModel : ObservableObject
 
     public void QueueButton_Click(object _1, RoutedEventArgs _2)
     {
-        Data.ShellPage?.ToggleQueuePanel();
+        Data.ShellPage?.OpenQueuePage();
     }
 
     public void DesktopLyricButton_Click(object _1, RoutedEventArgs _2) { }
