@@ -693,7 +693,7 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
             _trayIcon = new TrayIcon(1, new IconId((ulong)iconHandle), Data.AppDisplayName);
             _trayIcon.Selected += (_, _) => ShowWindowFromTray();
             _trayIcon.LeftDoubleClick += (_, _) => ShowWindowFromTray();
-            _trayIcon.ContextMenu += (_, args) => args.Flyout = BuildTrayMenu();
+            _trayIcon.ContextMenu += (_, _) => ShowTrayContextMenu();
             _trayIcon.IsVisible = true;
         }
         catch (Exception ex)
@@ -702,54 +702,97 @@ public sealed partial class MainWindow : WindowEx, IRecipient<LogMessage>
         }
     }
 
-    private MenuFlyout BuildTrayMenu()
+    /// <summary>
+    /// 托盘右键菜单：用 Win32 原生弹出菜单，不依赖 WinUIEx 的 flyout。
+    /// WinUIEx 2.9 只有在 Shell_NotifyIconGetRect 返回 S_OK 时才显示菜单，
+    /// 而图标被系统收进任务栏"隐藏图标"溢出区时该调用返回 S_FALSE(1)，右键就什么都不出来。
+    /// </summary>
+    private void ShowTrayContextMenu()
     {
-        var menu = new MenuFlyout();
-
-        var showItem = new MenuFlyoutItem
+        nint menu = TrayIconNative.CreatePopupMenu();
+        if (menu == nint.Zero)
         {
-            Text = Settings.IslandLastMode ? "回到专注模式" : "显示主窗口",
-            Icon = new FontIcon { Glyph = "\uE7B7" },
-        };
-        showItem.Click += (_, _) => ShowWindowFromTray();
-
-        var switchItem = new MenuFlyoutItem
+            return;
+        }
+        try
         {
-            Text = Settings.IslandLastMode ? "切换到主界面" : "切换到专注模式",
-            Icon = new FontIcon { Glyph = "\uE8AB" },
-        };
-        switchItem.Click += (_, _) => SwitchSurface();
+            var isPlaying = Data.PlayState.PlayState == MediaPlaybackState.Playing;
+            _ = TrayIconNative.AppendMenu(
+                menu,
+                TrayIconNative.MF_STRING,
+                1,
+                Settings.IslandLastMode ? "回到专注模式" : "显示主窗口"
+            );
+            _ = TrayIconNative.AppendMenu(
+                menu,
+                TrayIconNative.MF_STRING,
+                2,
+                Settings.IslandLastMode ? "切换到主界面" : "切换到专注模式"
+            );
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_SEPARATOR, 0, null);
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_STRING, 3, "上一曲");
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_STRING, 4, isPlaying ? "暂停" : "播放");
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_STRING, 5, "下一曲");
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_SEPARATOR, 0, null);
+            _ = TrayIconNative.AppendMenu(menu, TrayIconNative.MF_STRING, 6, "退出飞舟");
 
-        var playItem = new MenuFlyoutItem
-        {
-            Text = Data.PlayState.PlayState == MediaPlaybackState.Playing ? "暂停" : "播放",
-            Icon = new FontIcon
+            if (!TrayIconNative.GetCursorPos(out var pt))
             {
-                Glyph = Data.PlayState.PlayState == MediaPlaybackState.Playing ? "\uE769" : "\uE768",
-            },
-        };
-        playItem.Click += (_, _) => Data.MusicPlayer.PlayPauseUpdate();
+                return;
+            }
+            var owner = TrayIconNative.FindTrayWindow(_windowHandle);
+            if (owner == nint.Zero)
+            {
+                owner = _windowHandle;
+            }
+            _ = TrayIconNative.SetForegroundWindow(owner);
+            var command = TrayIconNative.TrackPopupMenuEx(
+                menu,
+                TrayIconNative.TPM_RETURNCMD | TrayIconNative.TPM_RIGHTBUTTON,
+                pt.X,
+                pt.Y,
+                owner,
+                nint.Zero
+            );
+            _ = TrayIconNative.PostMessage(owner, TrayIconNative.WM_NULL, 0, 0);
+            if (command > 0)
+            {
+                DispatcherQueue.TryEnqueue(() => HandleTrayMenuCommand(command));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogInformation(ex, $"托盘右键菜单失败");
+        }
+        finally
+        {
+            _ = TrayIconNative.DestroyMenu(menu);
+        }
+    }
 
-        var prevItem = new MenuFlyoutItem { Text = "上一曲", Icon = new FontIcon { Glyph = "\uE892" } };
-        prevItem.Click += (_, _) => Data.MusicPlayer.PlayPreviousSong();
-
-        var nextItem = new MenuFlyoutItem { Text = "下一曲", Icon = new FontIcon { Glyph = "\uE893" } };
-        nextItem.Click += (_, _) => Data.MusicPlayer.PlayNextSong();
-
-        var exitItem = new MenuFlyoutItem { Text = "退出飞舟", Icon = new FontIcon { Glyph = "\uE89F" } };
-        exitItem.Click += (_, _) => ExitFromTray();
-
-        menu.Items.Add(showItem);
-        menu.Items.Add(switchItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(prevItem);
-        menu.Items.Add(playItem);
-        menu.Items.Add(nextItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(exitItem);
-        return menu;
+    private void HandleTrayMenuCommand(int command)
+    {
+        switch (command)
+        {
+            case 1:
+                ShowWindowFromTray();
+                break;
+            case 2:
+                SwitchSurface();
+                break;
+            case 3:
+                Data.MusicPlayer.PlayPreviousSong();
+                break;
+            case 4:
+                Data.MusicPlayer.PlayPauseUpdate();
+                break;
+            case 5:
+                Data.MusicPlayer.PlayNextSong();
+                break;
+            case 6:
+                ExitFromTray("tray-menu-exit");
+                break;
+        }
     }
 
     /// <summary>
