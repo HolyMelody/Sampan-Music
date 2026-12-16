@@ -43,9 +43,12 @@ namespace
 		std::atomic<BassAudioEngineCallback> playbackEndedCallback{};
 		std::atomic<BassAudioEngineCallback> playbackFailedCallback{};
 		bool eqEnabled{};
-		std::array<float, 10> eqGains{};	  // dB, 31 Hz 至 16 kHz 十段均衡
+		std::array<float, 10> eqGains{};	  // Legacy ten-band API values, dB.
+		std::array<BaeEqFilter, bae_eq::MaxFilters> eqFilters{};
+		size_t eqFilterCount{};
+		bool eqUsesLegacyBqfQ{};
 		HSTREAM eqOwner{};				  // 效果器挂在哪个流上
-		std::array<HFX, 10> eqHandles{};	  // 十段效果器句柄
+		std::array<HFX, 10> eqHandles{};	  // Up to ten BASS BQF effect handles.
 		HFX eqPreampHandle{};
 		double eqPreampDb{};
 		bool eqAutoHeadroom{true};
@@ -591,7 +594,62 @@ namespace
 	/// 把当前增益挂到最终输出流上。
 	/// 换歌会重建流，效果器随旧流一起被释放，所以这里先判断 owner 是否还是同一根流。
 	/// </summary>
-	void ApplyEqualizerUnsafe()
+		#ifdef BASSAUDIOENGINE_TEST
+	int g_testFailEqualizerFxAfter = -1;
+	int g_testFailEqualizerParametersAfter = -1;
+	#endif
+	bool TryInstallParametricEqualizerUnsafe(HSTREAM target, const BaeEqFilter *filters, size_t count, bool enabled, double preampDb, bool automaticHeadroom)
+	{
+		std::array<HFX, bae_eq::MaxFilters> candidate{}; HFX preamp{}; BASS_CHANNELINFO info{};
+		if (target && enabled)
+		{
+			const double reserve = automaticHeadroom ? bae_eq::MaxPositiveGainDb(filters, count) : 0.0;
+			const double effective = (std::min)(preampDb, -reserve);
+			if (effective < -0.0001)
+			{
+				#ifdef BASSAUDIOENGINE_TEST
+				if (g_testFailEqualizerFxAfter == 0) return false;
+				if (g_testFailEqualizerFxAfter > 0) --g_testFailEqualizerFxAfter;
+				#endif
+				preamp = BASS_ChannelSetFX(target, BASS_FX_BFX_VOLUME, 10); if (!preamp) goto failed;
+				BASS_BFX_VOLUME v{}; v.lChannel = 0; v.fVolume = static_cast<float>(std::pow(10.0, effective / 20.0));
+				#ifdef BASSAUDIOENGINE_TEST
+				if (g_testFailEqualizerParametersAfter == 0) goto failed;
+				if (g_testFailEqualizerParametersAfter > 0) --g_testFailEqualizerParametersAfter;
+				#endif
+				if (!BASS_FXSetParameters(preamp, &v)) goto failed;
+			}
+			if (!BASS_ChannelGetInfo(target, &info)) goto failed;
+			for (size_t i = 0; i < count; ++i)
+			{
+				const auto &f = filters[i]; if (std::abs(f.gainDb) < 0.1) continue;
+				#ifdef BASSAUDIOENGINE_TEST
+				if (g_testFailEqualizerFxAfter == 0) goto failed;
+				if (g_testFailEqualizerFxAfter > 0) --g_testFailEqualizerFxAfter;
+				#endif
+				candidate[i] = BASS_ChannelSetFX(target, BASS_FX_BFX_BQF, 0); if (!candidate[i]) goto failed;
+				BASS_BFX_BQF p{}; p.lFilter = f.type == BaeEqFilterType::LowShelf ? BASS_BFX_BQF_LOWSHELF : f.type == BaeEqFilterType::HighShelf ? BASS_BFX_BQF_HIGHSHELF : BASS_BFX_BQF_PEAKINGEQ;
+				p.fCenter = static_cast<float>(f.frequencyHz); p.fGain = static_cast<float>(f.gainDb);
+				p.fBandwidth = f.type == BaeEqFilterType::Peaking ? static_cast<float>(bae_eq::BandwidthOctaves(f.q, f.frequencyHz, info.freq)) : 0.0F;
+				p.fQ = 0.0F; p.fS = f.type == BaeEqFilterType::Peaking ? 0.0F : static_cast<float>(f.shelfSlope); p.lChannel = BASS_BFX_CHANALL;
+				#ifdef BASSAUDIOENGINE_TEST
+				if (g_testFailEqualizerParametersAfter == 0) goto failed;
+				if (g_testFailEqualizerParametersAfter > 0) --g_testFailEqualizerParametersAfter;
+				#endif
+				if (!BASS_FXSetParameters(candidate[i], &p)) goto failed;
+			}
+		}
+		// The caller must ensure output is stopped. Packaged BASS_FX rejects
+		// initially bypassed BQF effects; preparing these on a live target would
+		// temporarily cascade old and new EQ. No audio callback is locked here.
+		if (g_engine.eqOwner) { if (g_engine.eqPreampHandle) BASS_ChannelRemoveFX(g_engine.eqOwner, g_engine.eqPreampHandle); for (HFX h : g_engine.eqHandles) if (h) BASS_ChannelRemoveFX(g_engine.eqOwner, h); }
+		g_engine.eqOwner = target; g_engine.eqPreampHandle = preamp; g_engine.eqHandles = candidate; return true;
+	failed:
+		if (target) { if (preamp) BASS_ChannelRemoveFX(target, preamp); for (HFX h : candidate) if (h) BASS_ChannelRemoveFX(target, h); }
+		return false;
+	}
+
+void ApplyEqualizerUnsafe()
 	{
 		const HSTREAM target = (g_engine.mixerHandle != 0)
 			? g_engine.mixerHandle
@@ -607,9 +665,9 @@ namespace
 		g_engine.eqOwner = target;
 		if (g_engine.eqEnabled)
 		{
-			double reserve = 0;
-			if (g_engine.eqAutoHeadroom)
-				for (const float gain : g_engine.eqGains) reserve += (std::max)(0.0F, gain);
+			const double reserve = g_engine.eqAutoHeadroom
+				? bae_eq::MaxPositiveGainDb(g_engine.eqFilters.data(), g_engine.eqFilterCount)
+				: 0.0;
 			const double preampDb = (std::min)(g_engine.eqPreampDb, -reserve);
 			if (preampDb < -0.0001)
 			{
@@ -622,20 +680,30 @@ namespace
 					BASS_FXSetParameters(g_engine.eqPreampHandle, &level);
 				}
 			}
-			for (int i = 0; i < 10; i++)
+			BASS_CHANNELINFO info{};
+			const double sampleRate = BASS_ChannelGetInfo(target, &info) ? info.freq : 0.0;
+			for (size_t i = 0; i < g_engine.eqFilterCount; ++i)
 			{
-				const float gain = g_engine.eqGains[i];
-				if (gain > -0.1F && gain < 0.1F) continue;
-				const HFX fx = BASS_ChannelSetFX(target, BASS_FX_BFX_PEAKEQ, 0);
+				const auto &filter = g_engine.eqFilters[i];
+				if (std::abs(filter.gainDb) < 0.1 || !bae_eq::Validate(filter, sampleRate)) continue;
+				const HFX fx = BASS_ChannelSetFX(target, BASS_FX_BFX_BQF, 0);
 				if (fx == 0) continue;
-				BASS_BFX_PEAKEQ parameter{};
-				parameter.fBandwidth = 0.0F;
-				parameter.fQ = 0.7F;
-				parameter.fCenter = _eqCenters[i];
-				parameter.fGain = gain;
+				BASS_BFX_BQF parameter{};
+				parameter.lFilter = BASS_BFX_BQF_PEAKINGEQ;
+				if (filter.type == BaeEqFilterType::LowShelf) parameter.lFilter = BASS_BFX_BQF_LOWSHELF;
+				else if (filter.type == BaeEqFilterType::HighShelf) parameter.lFilter = BASS_BFX_BQF_HIGHSHELF;
+				parameter.fCenter = static_cast<float>(filter.frequencyHz);
+				parameter.fGain = static_cast<float>(filter.gainDb);
+				const bool isPeaking = filter.type == BaeEqFilterType::Peaking;
+				const bool useLegacyQ = isPeaking && g_engine.eqUsesLegacyBqfQ;
+				parameter.fBandwidth = isPeaking && !useLegacyQ
+					? static_cast<float>(bae_eq::BandwidthOctaves(filter.q, filter.frequencyHz, sampleRate)) : 0.0F;
+				// BASS requires fQ=0 when fBandwidth or shelf slope is in use.
+				parameter.fQ = useLegacyQ ? 0.7F : 0.0F;
+				parameter.fS = filter.type == BaeEqFilterType::Peaking ? 0.0F : static_cast<float>(filter.shelfSlope);
 				parameter.lChannel = BASS_BFX_CHANALL;
-				BASS_FXSetParameters(fx, &parameter);
-				g_engine.eqHandles[i] = fx;
+				if (BASS_FXSetParameters(fx, &parameter)) g_engine.eqHandles[i] = fx;
+				else BASS_ChannelRemoveFX(target, fx);
 			}
 		}
 		if (g_engine.reverbWetMix > 0.001)
@@ -1153,10 +1221,76 @@ void WINAPI BaeSetEqualizer10Ex(BOOL isOn, double band1, double band2, double ba
 	};
 	for (float &gain : g_engine.eqGains)
 		gain = std::isfinite(gain) ? (std::max)(-12.0F, (std::min)(12.0F, gain)) : 0.0F;
+	g_engine.eqFilterCount = g_engine.eqFilters.size();
+	g_engine.eqUsesLegacyBqfQ = true;
+	for (size_t i = 0; i < g_engine.eqFilterCount; ++i)
+		g_engine.eqFilters[i] = { BaeEqFilterType::Peaking, _eqCenters[i], g_engine.eqGains[i], 0.7, 1.0 };
 	g_engine.eqPreampDb = std::isfinite(preampDb) ? (std::max)(-24.0, (std::min)(0.0, preampDb)) : 0.0;
 	g_engine.eqAutoHeadroom = automaticHeadroom != FALSE;
 
 	ApplyEqualizerUnsafe();
+}
+
+BOOL WINAPI BaeSetParametricEqualizer(BOOL isOn, const BaeEqFilter *filters, DWORD count, double preampDb, BOOL automaticHeadroom)
+{
+	if (count > bae_eq::MaxFilters || (count != 0 && filters == nullptr)) return FALSE;
+	const std::lock_guard lock{g_engineMutex};
+	const HSTREAM target = g_engine.mixerHandle != 0 ? g_engine.mixerHandle : g_engine.activeHandle;
+	// Reject live application until BASS multi-effect switching can be made
+	// reliable without blocking the WASAPI pull callback. FALSE preserves state.
+	if (g_engine.wasapiInitialized && BASS_WASAPI_IsStarted()) return FALSE;
+	BASS_CHANNELINFO info{};
+	double sampleRate = 48000.0;
+	if (target != 0)
+	{
+		if (!BASS_ChannelGetInfo(target, &info)) return FALSE;
+		sampleRate = info.freq;
+		// Decode channels report PLAYING while data remains, even when no output
+		// is pulling them. WASAPI activity is checked separately above.
+		const DWORD activity = BASS_ChannelIsActive(target);
+		if (!(info.flags & BASS_STREAM_DECODE) &&
+			(activity == BASS_ACTIVE_PLAYING || activity == BASS_ACTIVE_STALLED)) return FALSE;
+	}
+	for (DWORD i = 0; i < count; ++i)
+		if (!bae_eq::Validate(filters[i], sampleRate)) return FALSE;
+	if (!std::isfinite(preampDb) || preampDb < -24.0 || preampDb > 0.0) return FALSE;
+	const bool enabled = isOn != FALSE;
+	const bool autoHeadroom = automaticHeadroom != FALSE;
+	if (!TryInstallParametricEqualizerUnsafe(target, filters, count, enabled, preampDb, autoHeadroom)) return FALSE;
+	g_engine.eqFilterCount = count;
+	if (count) std::copy_n(filters, count, g_engine.eqFilters.begin());
+	g_engine.eqUsesLegacyBqfQ = false;
+	g_engine.eqEnabled = enabled;
+	g_engine.eqGains.fill(0.0F);
+	g_engine.eqPreampDb = preampDb;
+	g_engine.eqAutoHeadroom = autoHeadroom;
+	return TRUE;
+}
+
+BOOL WINAPI BaeGetEqualizerResponse(const BaeEqFilter *filters, DWORD count, double sampleRate, const double *frequenciesHz, double *responseDb, DWORD frequencyCount)
+{
+	if (count > bae_eq::MaxFilters || (count != 0 && filters == nullptr) ||
+		(frequencyCount != 0 && (!frequenciesHz || !responseDb)) || !std::isfinite(sampleRate) || sampleRate <= 0.0) return FALSE;
+	for (DWORD i = 0; i < count; ++i) if (!bae_eq::Validate(filters[i], sampleRate)) return FALSE;
+	for (DWORD i = 0; i < frequencyCount; ++i)
+		if (!std::isfinite(frequenciesHz[i]) || frequenciesHz[i] <= 0.0 || frequenciesHz[i] >= sampleRate * 0.5) return FALSE;
+	for (DWORD i = 0; i < frequencyCount; ++i)
+		responseDb[i] = bae_eq::ResponseDb(filters, count, sampleRate, frequenciesHz[i]);
+	return TRUE;
+}
+
+BOOL WINAPI BaeEstimateEqualizerPeak(const BaeEqFilter *filters, DWORD count, double sampleRate, double sourcePeakDbfs, double preampDb, BOOL automaticHeadroom, double *estimatedPeakDbfs)
+{
+	if (!estimatedPeakDbfs || count > bae_eq::MaxFilters || (count != 0 && filters == nullptr) ||
+		!std::isfinite(sampleRate) || sampleRate <= 0.0 || !std::isfinite(sourcePeakDbfs) ||
+	sourcePeakDbfs < -120.0 || sourcePeakDbfs > 24.0) return FALSE;
+	for (DWORD i = 0; i < count; ++i) if (!bae_eq::Validate(filters[i], sampleRate)) return FALSE;
+	const double manual = std::isfinite(preampDb) ? (std::max)(-24.0, (std::min)(0.0, preampDb)) : 0.0;
+	const double maximumBoost = bae_eq::MaxPositiveGainDb(filters, count);
+	const double reserve = automaticHeadroom ? maximumBoost : 0.0;
+	const double effectivePreamp = (std::min)(manual, -reserve);
+	*estimatedPeakDbfs = sourcePeakDbfs + maximumBoost + effectivePreamp;
+	return TRUE;
 }
 
 void WINAPI BaeSetSoundField(double wetMix)

@@ -56,7 +56,7 @@
                  Visibility="Collapsed">
             <HyperlinkButton x:Name="SendFeedbackButton" x:Uid="Main_SendFeedback"
                              Margin="-12,-10,0,9"
-                             NavigateUri="https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/issues"/>
+                             NavigateUri="https://github.com/HolyMelody/Sampan-Music/issues"/>
             <InfoBar.Shadow>
                 <ThemeShadow/>
             </InfoBar.Shadow>

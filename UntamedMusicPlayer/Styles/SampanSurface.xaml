@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Sampan 表面系统：一明一暗的两种“面”。
+
+    规则只有四条：
+    1. 面只有两档 —— 底（页面）不描边不投影；浮面（封面、卡片、行）必带一条“阴阳边”。
+    2. 阴阳边是一条沿对角线走的 1px 描边：左上受光偏白，右下背光偏黑，同一条边上明暗交替。
+    3. 圆角只允许四档：4 / 6 / 8 / 12。封面与卡片统一取 8，大块面板取 12。
+    4. 悬停只提亮一档，按下回落到浮面本色；不新增第三种亮度。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+
+        <ResourceDictionary x:Key="Light">
+            <!--  浮面本体：比页面白一档  -->
+            <SolidColorBrush x:Key="SampanSurfaceBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SampanSurfaceMutedBrush" Color="#FBFBFA"/>
+
+            <!--  悬停/选中的“亮”：只提一层极淡的墨，不换色相  -->
+            <SolidColorBrush x:Key="SampanHoverBrush" Color="#12000000"/>
+            <SolidColorBrush x:Key="SampanSelectedBrush" Color="#1F000000"/>
+
+            <!--  阴阳边：左上白、右下黑  -->
+            <LinearGradientBrush x:Key="SampanEdgeBrush"
+                                 StartPoint="0,0"
+                                 EndPoint="1,1">
+                <GradientStop Offset="0" Color="#59FFFFFF"/>
+                <GradientStop Offset="0.42" Color="#12FFFFFF"/>
+                <GradientStop Offset="0.58" Color="#0A000000"/>
+                <GradientStop Offset="1" Color="#3D000000"/>
+            </LinearGradientBrush>
+
+            <!--  行分隔用的极淡横线  -->
+            <SolidColorBrush x:Key="SampanHairlineBrush" Color="#14000000"/>
+
+            <!--  一条边拆成两半：上半受光、下半背光  -->
+            <SolidColorBrush x:Key="SampanEdgeLightBrush" Color="#B3FFFFFF"/>
+            <SolidColorBrush x:Key="SampanEdgeShadeBrush" Color="#1F000000"/>
+
+            <!--  统一所有列表行的“亮”：悬停一层墨，选中两层，按下回落  -->
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#12000000"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#08000000"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1F000000"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#26000000"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#1F000000"/>
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SampanSurfaceBrush" Color="#1E1D1B"/>
+            <SolidColorBrush x:Key="SampanSurfaceMutedBrush" Color="#191817"/>
+
+            <SolidColorBrush x:Key="SampanHoverBrush" Color="#16FFFFFF"/>
+            <SolidColorBrush x:Key="SampanSelectedBrush" Color="#26FFFFFF"/>
+
+            <LinearGradientBrush x:Key="SampanEdgeBrush"
+                                 StartPoint="0,0"
+                                 EndPoint="1,1">
+                <GradientStop Offset="0" Color="#3DFFFFFF"/>
+                <GradientStop Offset="0.42" Color="#0FFFFFFF"/>
+                <GradientStop Offset="0.58" Color="#08000000"/>
+                <GradientStop Offset="1" Color="#73000000"/>
+            </LinearGradientBrush>
+
+            <SolidColorBrush x:Key="SampanHairlineBrush" Color="#1FFFFFFF"/>
+
+            <SolidColorBrush x:Key="SampanEdgeLightBrush" Color="#24FFFFFF"/>
+            <SolidColorBrush x:Key="SampanEdgeShadeBrush" Color="#7A000000"/>
+
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#16FFFFFF"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#0AFFFFFF"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#26FFFFFF"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#30FFFFFF"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#26FFFFFF"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!--  圆角四档  -->
+    <CornerRadius x:Key="SampanRadiusXS">4</CornerRadius>
+    <CornerRadius x:Key="SampanRadiusS">6</CornerRadius>
+    <CornerRadius x:Key="SampanRadiusM">8</CornerRadius>
+    <CornerRadius x:Key="SampanRadiusL">12</CornerRadius>
+
+    <!--  阴阳边厚度固定 1px，不随缩放缓动  -->
+    <Thickness x:Key="SampanEdgeThickness">1</Thickness>
+
+    <!--  统一所有列表行的“亮”：悬停一层墨，选中两层，按下回落（见上方 ThemeDictionaries）  -->
+
+    <!--  封面：圆角 8 + 阴阳边，尺寸由各页自己给  -->
+    <Style x:Key="SampanCoverBorderStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource SampanRadiusM}"/>
+        <Setter Property="BorderThickness" Value="{StaticResource SampanEdgeThickness}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SampanEdgeBrush}"/>
+        <Setter Property="Background" Value="{ThemeResource SampanSurfaceBrush}"/>
+    </Style>
+
+    <!--  卡片：与封面同一套边，但不吃封面尺寸  -->
+    <Style x:Key="SampanCardBorderStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource SampanRadiusM}"/>
+        <Setter Property="BorderThickness" Value="{StaticResource SampanEdgeThickness}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SampanEdgeBrush}"/>
+        <Setter Property="Background" Value="{ThemeResource SampanSurfaceBrush}"/>
+    </Style>
+
+    <!--  大块面板：圆角 12，同一条阴阳边  -->
+    <Style x:Key="SampanPanelBorderStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource SampanRadiusL}"/>
+        <Setter Property="BorderThickness" Value="{StaticResource SampanEdgeThickness}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SampanEdgeBrush}"/>
+        <Setter Property="Background" Value="{ThemeResource SampanSurfaceBrush}"/>
+    </Style>
+
+</ResourceDictionary>

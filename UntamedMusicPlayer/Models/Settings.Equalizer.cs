@@ -10,7 +10,7 @@ public static partial class Settings
             var safe = Math.Clamp(value, 0, 60);
             if (field == safe) return;
             field = safe;
-            _localSettingsService.SaveSettingAsync(nameof(ReverbMixPercent), safe);
+            SaveSoundSettingAsync(nameof(ReverbMixPercent), safe);
         }
     }
 
@@ -23,7 +23,7 @@ public static partial class Settings
             var safe = double.IsFinite(value) ? Math.Clamp(value, -24, 0) : 0;
             if (field == safe) return;
             field = safe;
-            _localSettingsService.SaveSettingAsync(nameof(EqualizerPreampDb), safe);
+            SaveSoundSettingAsync(nameof(EqualizerPreampDb), safe);
         }
     }
 
@@ -35,7 +35,7 @@ public static partial class Settings
         {
             if (field == value) return;
             field = value;
-            _localSettingsService.SaveSettingAsync(nameof(EqualizerAutoHeadroom), value);
+            SaveSoundSettingAsync(nameof(EqualizerAutoHeadroom), value);
         }
     } = true;
 

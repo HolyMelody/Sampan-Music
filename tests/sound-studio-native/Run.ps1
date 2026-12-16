@@ -17,7 +17,7 @@ try {
         (Join-Path $sdk "Lib/$sdkVersion/um/x64"), (Join-Path $repo 'BassAudioEngine/Libraries/x64')) -join ';'
     Push-Location $OutputDirectory
     try {
-        & $compiler /nologo /EHsc /O2 /MT /std:c++latest /utf-8 /DBASSAUDIOENGINE_EXPORTS "$PSScriptRoot/offline.cpp" "$repo/BassAudioEngine/loudness_scanner.cpp" /Fe:offline.exe /link bass.lib bass_fx.lib bassmix.lib basswasapi.lib
+        & $compiler /nologo /EHsc /O2 /MT /std:c++latest /utf-8 /DBASSAUDIOENGINE_EXPORTS /DBASSAUDIOENGINE_TEST "$PSScriptRoot/offline.cpp" "$repo/BassAudioEngine/loudness_scanner.cpp" /Fe:offline.exe /link bass.lib bass_fx.lib bassmix.lib basswasapi.lib
         if ($LASTEXITCODE -ne 0) { throw "Native test compile failed: $LASTEXITCODE" }
         foreach ($name in @('bass.dll','bass_fx.dll','bassmix.dll','basswasapi.dll')) {
             Copy-Item -LiteralPath (Join-Path $repo "UntamedMusicPlayer/Libraries/x64/$name") -Destination $OutputDirectory -Force

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.Messages;
@@ -40,10 +41,22 @@ public sealed partial class EqualizerDialog
         ("Classical", [1.5, 1.5, 1, 0.5, 0.5, 1, 1.5, 1.5, 1, 1]),
     ];
 
+    private bool _openAiAfterClose;
     private bool _isLoading = true;
     private bool _isDirty;
+    private AudioState? _initialState;
+    private bool? _bypassEqualizerOn;
+    private double _lastTempoRatio = 1.1;
+    private double _lastPitchSemitones = 1;
+    private int _lastReverbMix = 20;
     private UIElement? _dialogRoot;
     private readonly PointerEventHandler _outsidePointerHandler;
+
+    private void OpenAI_Click(object sender, RoutedEventArgs e)
+    {
+        _openAiAfterClose = true;
+        Hide();
+    }
 
     private void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
@@ -67,7 +80,82 @@ public sealed partial class EqualizerDialog
         _dialogRoot?.RemoveHandler(PointerPressedEvent, _outsidePointerHandler);
         _dialogRoot = null;
         StrongReferenceMessenger.Default.Unregister<ThemeChangeMessage>(this);
+        if (_bypassEqualizerOn is bool wasEqualizerOn)
+        {
+            _bypassEqualizerOn = null;
+            IsEqualizerOn = wasEqualizerOn;
+            PowerSwitch.IsEnabled = true;
+        }
         if (_isDirty) Apply();
+        if (_openAiAfterClose && XamlRoot is { } root)
+        {
+            _openAiAfterClose = false;
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try { await SoundStudioAIAssistantDialog.RunAsync(root); }
+                catch
+                {
+                    var error = new ContentDialog
+                    {
+                        XamlRoot = root, RequestedTheme = RequestedTheme,
+                        Style = (Style)Application.Current.Resources["NormalContentDialogStyle"],
+                        Content = "SoundStudioAI.OperationFailed".GetLocalized(),
+                        CloseButtonText = "SoundStudioAI.CloseButtonText".GetLocalized(),
+                    };
+                    try { await error.ShowAsync(); } catch (InvalidOperationException) { }
+                }
+            });
+        }
+    }
+
+    private sealed record AudioState(
+        bool EqualizerOn,
+        int PresetIndex,
+        double[] Bands,
+        double PreampDb,
+        bool AutoHeadroom);
+
+    private AudioState CaptureState() => new(
+        Settings.IsEqualizerOn,
+        Settings.EqualizerPreset,
+        CurrentBands(),
+        Settings.EqualizerPreampDb,
+        Settings.EqualizerAutoHeadroom);
+
+    private void RestoreState(AudioState state)
+    {
+        var wasBypassed = _bypassEqualizerOn.HasValue;
+        if (wasBypassed) _bypassEqualizerOn = state.EqualizerOn;
+        _isLoading = true;
+        IsEqualizerOn = wasBypassed ? false : state.EqualizerOn;
+        Settings.EqualizerPreset = state.PresetIndex;
+        Settings.EqualizerBands = state.Bands.ToArray();
+        Settings.EqualizerPreampDb = state.PreampDb;
+        Settings.EqualizerAutoHeadroom = state.AutoHeadroom;
+        LoadFromSettings();
+        Data.MusicPlayer.RefreshEqualizer();
+        UpdateUndoButton();
+    }
+
+    private static bool StatesMatch(AudioState left, AudioState right) =>
+        left.EqualizerOn == right.EqualizerOn &&
+        left.PresetIndex == right.PresetIndex &&
+        left.PreampDb.Equals(right.PreampDb) &&
+        left.AutoHeadroom == right.AutoHeadroom &&
+        left.Bands.SequenceEqual(right.Bands);
+
+    private void UpdateUndoButton()
+    {
+        if (_initialState is null)
+        {
+            UndoButton.IsEnabled = false;
+            return;
+        }
+
+        var current = CaptureState();
+        if (_bypassEqualizerOn is bool wasEqualizerOn)
+            current = current with { EqualizerOn = wasEqualizerOn };
+        UndoButton.IsEnabled = !StatesMatch(current, _initialState);
     }
     public bool IsEqualizerOn
     {
@@ -101,6 +189,7 @@ public sealed partial class EqualizerDialog
         InitializeComponent();
         ResetButton.Content = "EqualizerDialog_Reset".GetLocalized();
         LoadFromSettings();
+        _initialState = CaptureState();
         StrongReferenceMessenger.Default.Register(this);
     }
 
@@ -122,6 +211,10 @@ public sealed partial class EqualizerDialog
         TempoSlider.Value = Data.PlayState.Speed;
         PitchSlider.Value = Data.PlayState.PitchSemitones;
         ReverbSlider.Value = Settings.ReverbMixPercent;
+        _lastTempoRatio = TempoSlider.Value == 1 ? _lastTempoRatio : TempoSlider.Value;
+        _lastPitchSemitones = PitchSlider.Value == 0 ? _lastPitchSemitones : PitchSlider.Value;
+        _lastReverbMix = ReverbSlider.Value == 0 ? _lastReverbMix : (int)ReverbSlider.Value;
+        SyncEffectSwitches();
 
         RebuildPresetList();
         UpdateValues();
@@ -152,6 +245,26 @@ public sealed partial class EqualizerDialog
         TempoValue.Text = $"{Data.PlayState.Speed * 100:0}%";
         PitchValue.Text = string.Format("EqualizerDialog_PitchFormat".GetLocalized(), Data.PlayState.PitchSemitones);
         ReverbValue.Text = $"{Settings.ReverbMixPercent}%";
+    }
+
+    private void Bypass_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        if (BypassSwitch.IsOn)
+        {
+            _bypassEqualizerOn = IsEqualizerOn;
+            IsEqualizerOn = false;
+            PowerSwitch.IsEnabled = false;
+            StudioStatus.Text = "Studio_BypassStatus".GetLocalized();
+        }
+        else if (_bypassEqualizerOn is bool wasEqualizerOn)
+        {
+            _bypassEqualizerOn = null;
+            IsEqualizerOn = wasEqualizerOn;
+            PowerSwitch.IsEnabled = true;
+            StudioStatus.Text = "Studio_EffectsRestored".GetLocalized();
+        }
+        UpdateUndoButton();
     }
 
     private void UpdatePresetDescription()
@@ -187,6 +300,28 @@ public sealed partial class EqualizerDialog
         var bands = CurrentBands();
         var values = BandValueLabels();
         for (var i = 0; i < bands.Length; i++) values[i].Text = Format(bands[i]);
+        UpdateCurve();
+    }
+
+    private void CurveCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateCurve();
+
+    private void UpdateCurve()
+    {
+        var width = CurveCanvas.ActualWidth;
+        var height = CurveCanvas.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+
+        var points = new PointCollection();
+        var bands = CurrentBands();
+        for (var i = 0; i < bands.Length; i++)
+        {
+            var x = width * i / (bands.Length - 1);
+            var y = height / 2 - Math.Clamp(bands[i], -12, 12) / 12 * (height / 2 - 4);
+            points.Add(new Point(x, y));
+        }
+        EqCurve.Points = points;
+        Canvas.SetLeft(EqCurve, 0);
+        Canvas.SetTop(EqCurve, 0);
     }
 
     private static string Format(double value) =>
@@ -222,6 +357,19 @@ public sealed partial class EqualizerDialog
         var speed = Math.Clamp(TempoSlider.Value, 0.25, 2);
         Data.PlayState.Speed = speed;
         TempoValue.Text = $"{speed * 100:0}%";
+        SyncEffectSwitches();
+    }
+
+    private void Tempo_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        TempoSlider.IsEnabled = TempoSwitch.IsOn;
+        if (TempoSwitch.IsOn && Math.Abs(TempoSlider.Value - 1) < 0.0001) TempoSlider.Value = _lastTempoRatio;
+        else if (!TempoSwitch.IsOn && Math.Abs(TempoSlider.Value - 1) >= 0.0001)
+        {
+            _lastTempoRatio = TempoSlider.Value;
+            TempoSlider.Value = 1;
+        }
     }
 
     private void Pitch_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -230,6 +378,19 @@ public sealed partial class EqualizerDialog
         var pitch = Math.Clamp(PitchSlider.Value, -6, 6);
         Data.PlayState.PitchSemitones = pitch;
         PitchValue.Text = string.Format("EqualizerDialog_PitchFormat".GetLocalized(), pitch);
+        SyncEffectSwitches();
+    }
+
+    private void Pitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        PitchSlider.IsEnabled = PitchSwitch.IsOn;
+        if (PitchSwitch.IsOn && Math.Abs(PitchSlider.Value) < 0.0001) PitchSlider.Value = _lastPitchSemitones;
+        else if (!PitchSwitch.IsOn && Math.Abs(PitchSlider.Value) >= 0.0001)
+        {
+            _lastPitchSemitones = PitchSlider.Value;
+            PitchSlider.Value = 0;
+        }
     }
 
     private void Reverb_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -238,6 +399,32 @@ public sealed partial class EqualizerDialog
         Settings.ReverbMixPercent = Math.Clamp((int)Math.Round(ReverbSlider.Value), 0, 60);
         ReverbValue.Text = $"{Settings.ReverbMixPercent}%";
         Data.MusicPlayer.RefreshSoundField();
+        SyncEffectSwitches();
+    }
+
+    private void Reverb_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        ReverbSlider.IsEnabled = ReverbSwitch.IsOn;
+        if (ReverbSwitch.IsOn && ReverbSlider.Value == 0) ReverbSlider.Value = _lastReverbMix;
+        else if (!ReverbSwitch.IsOn && ReverbSlider.Value > 0)
+        {
+            _lastReverbMix = (int)ReverbSlider.Value;
+            ReverbSlider.Value = 0;
+        }
+    }
+
+    private void SyncEffectSwitches()
+    {
+        var wasLoading = _isLoading;
+        _isLoading = true;
+        TempoSwitch.IsOn = Math.Abs(Data.PlayState.Speed - 1) >= 0.0001;
+        PitchSwitch.IsOn = Math.Abs(Data.PlayState.PitchSemitones) >= 0.0001;
+        ReverbSwitch.IsOn = Settings.ReverbMixPercent > 0;
+        TempoSlider.IsEnabled = TempoSwitch.IsOn;
+        PitchSlider.IsEnabled = PitchSwitch.IsOn;
+        ReverbSlider.IsEnabled = ReverbSwitch.IsOn;
+        _isLoading = wasLoading;
     }
 
     private void Band_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -384,8 +571,10 @@ public sealed partial class EqualizerDialog
         _isLoading = false;
         Settings.EqualizerPreset = 0;
         UpdateDjValues();
+        SyncEffectSwitches();
         UpdateDeleteButton();
         UpdatePresetDescription();
+        Data.MusicPlayer.RefreshSoundField();
         Apply();
     }
 
@@ -398,8 +587,17 @@ public sealed partial class EqualizerDialog
         Settings.EqualizerBands = CurrentBands();
         UpdatePreampValue();
         Data.MusicPlayer.RefreshEqualizer();
-        Data.MusicPlayer.RefreshSoundField();
         _isDirty = false;
+        if (!_isLoading && _initialState is not null)
+        {
+            UpdateUndoButton();
+        }
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_initialState is null) return;
+        RestoreState(_initialState);
     }
 
     public void Receive(ThemeChangeMessage message)

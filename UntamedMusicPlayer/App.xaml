@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="ms-appx:///Styles/DialogStyle.xaml"/>
                 <ResourceDictionary Source="ms-appx:///Styles/FontSizes.xaml"/>
                 <ResourceDictionary Source="ms-appx:///Styles/ListViewItemStyle.xaml"/>
+                <ResourceDictionary Source="ms-appx:///Styles/SampanSurface.xaml"/>
                 <ResourceDictionary Source="ms-appx:///Styles/TextBlock.xaml"/>
                 <ResourceDictionary Source="ms-appx:///Styles/Thickness.xaml"/>
                 <ResourceDictionary Source="ms-appx:///Styles/ToggleSwitchStyle.xaml"/>

@@ -23,9 +23,15 @@
         </Style>
     </ContentDialog.Resources>
 
-    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Width="380" Spacing="14" Margin="0,0,12,0">
-        <TextBlock x:Uid="EqualizerDialog_VolumeSection" FontSize="14" FontWeight="SemiBold"/>
+    <ScrollViewer MaxHeight="640" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="680" MinWidth="280" Spacing="14" Margin="0,0,12,0">
+        <Button x:Uid="Studio_OpenAI" Click="OpenAI_Click" HorizontalAlignment="Left"/>
+        <TextBlock x:Uid="EqualizerDialog_QuickStart" FontSize="14" FontWeight="SemiBold"/>
+        <TextBlock x:Uid="Studio_LiveEdits" TextWrapping="Wrap" FontSize="12"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <ToggleSwitch x:Name="BypassSwitch" x:Uid="Studio_Bypass" Toggled="Bypass_Toggled"/>
+        <TextBlock x:Name="StudioStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <StackPanel Spacing="2">
             <TextBlock x:Uid="EqualizerDialog_Title" FontSize="18"/>
             <TextBlock FontSize="11"
@@ -47,47 +53,16 @@
             </StackPanel>
             <ToggleSwitch x:Uid="SoundStudio_Normalization" Grid.Column="1"
                           IsOn="{x:Bind IsNormalizationOn, Mode=TwoWay}"
-                          OffContent="关"
-                          OnContent="开"
                           Style="{StaticResource ReverseToggleSwitchStyle}"/>
         </Grid>
-
-        <Grid ColumnSpacing="10" VerticalAlignment="Center">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="2">
-                <TextBlock x:Uid="EqualizerDialog_PreampTitle" FontSize="13"/>
-                <TextBlock x:Uid="EqualizerDialog_PreampDescription" FontSize="11"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
-                <Slider x:Name="PreampSlider" Minimum="-24" Maximum="0"
-                        x:Uid="SoundStudio_Preamp"
-                        SmallChange="0.5" StepFrequency="0.5" Value="0"
-                        ValueChanged="Preamp_ValueChanged"/>
-                <TextBlock x:Name="EffectivePreampValue" FontSize="11"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Uid="EqualizerDialog_AbDescription" TextWrapping="Wrap" FontSize="11"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="UndoButton" x:Uid="EqualizerDialog_UndoButton" Click="Undo_Click" IsEnabled="False"/>
+            <Button x:Name="AbButton" x:Uid="EqualizerDialog_AbButton" IsEnabled="False"/>
             </StackPanel>
-            <TextBlock x:Name="PreampValue" Grid.Column="1" MinWidth="52"
-                       VerticalAlignment="Center" HorizontalAlignment="Right"
-                       FontSize="12" Text="0 dB"/>
-        </Grid>
-
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="2">
-                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomTitle" FontSize="13"/>
-                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomDescription"
-                           FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-            </StackPanel>
-            <ToggleSwitch x:Name="AutoHeadroomSwitch" Grid.Column="1"
-                          x:Uid="SoundStudio_Headroom"
-                          Toggled="AutoHeadroom_Toggled"
-                          OffContent="关" OnContent="开"
-                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
         </Grid>
 
         <Grid ColumnSpacing="12">
@@ -100,22 +75,18 @@
             <ToggleSwitch x:Name="PowerSwitch"
                           x:Uid="SoundStudio_Power"
                           Grid.Column="1"
-                          AutomationProperties.Name="十段均衡器"
                           HorizontalAlignment="Right"
                           IsOn="{x:Bind IsEqualizerOn, Mode=TwoWay}"
-                          OffContent="关"
-                          OnContent="开"
                           Style="{StaticResource ReverseToggleSwitchStyle}"/>
         </Grid>
-        <TextBlock x:Uid="EqualizerDialog_ToneDescription" FontSize="11"
-                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
         <ComboBox x:Name="PresetBox"
-                  AutomationProperties.Name="风格音色预设"
-                  Width="150"
-                  HorizontalAlignment="Left"
+                  x:Uid="EqualizerDialog_StylePicker"
+                  HorizontalAlignment="Stretch"
                   SelectionChanged="Preset_SelectionChanged"/>
         <TextBlock x:Name="PresetDescription" TextWrapping="Wrap" FontSize="12"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Uid="EqualizerDialog_ToneDescription" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
 
         <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
@@ -138,6 +109,8 @@
                     Click="DeleteUserPreset_Click" IsEnabled="False"/>
         </Grid>
 
+        <Expander x:Uid="Studio_Dj" IsExpanded="False">
+        <StackPanel Spacing="14">
         <TextBlock x:Uid="EqualizerDialog_DjSection" FontSize="14" FontWeight="SemiBold"/>
         <TextBlock x:Uid="EqualizerDialog_DjDescription" FontSize="11"
                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
@@ -146,8 +119,8 @@
                 <TextBlock x:Uid="EqualizerDialog_TempoTitle" FontSize="13"/>
                 <TextBlock x:Name="TempoValue" HorizontalAlignment="Right" FontSize="12"/>
             </Grid>
+            <ToggleSwitch x:Name="TempoSwitch" x:Uid="Studio_TempoSwitch" Toggled="Tempo_Toggled"/>
             <Slider x:Name="TempoSlider" Minimum="0.25" Maximum="2" Value="1"
-                    AutomationProperties.Name="DJ 速度"
                     SmallChange="0.01" StepFrequency="0.01" ValueChanged="Tempo_ValueChanged"/>
             <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                        TextWrapping="Wrap"
@@ -159,8 +132,8 @@
                 <TextBlock x:Uid="EqualizerDialog_PitchTitle" FontSize="13"/>
                 <TextBlock x:Name="PitchValue" HorizontalAlignment="Right" FontSize="12"/>
             </Grid>
+            <ToggleSwitch x:Name="PitchSwitch" x:Uid="Studio_PitchSwitch" Toggled="Pitch_Toggled"/>
             <Slider x:Name="PitchSlider" Minimum="-6" Maximum="6" Value="0"
-                    AutomationProperties.Name="DJ 音高"
                     SmallChange="0.5" StepFrequency="0.5" ValueChanged="Pitch_ValueChanged"/>
             <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                        x:Uid="EqualizerDialog_PitchDescription"/>
@@ -171,13 +144,50 @@
                 <TextBlock x:Uid="EqualizerDialog_ReverbTitle" FontSize="13"/>
                 <TextBlock x:Name="ReverbValue" HorizontalAlignment="Right" FontSize="12"/>
             </Grid>
+            <ToggleSwitch x:Name="ReverbSwitch" x:Uid="Studio_ReverbSwitch" Toggled="Reverb_Toggled"/>
             <Slider x:Name="ReverbSlider" Minimum="0" Maximum="60" Value="0"
-                    AutomationProperties.Name="空间混响"
                     SmallChange="1" StepFrequency="1" ValueChanged="Reverb_ValueChanged"/>
             <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                        x:Uid="EqualizerDialog_ReverbDescription"/>
         </StackPanel>
+        </StackPanel>
+        </Expander>
 
+        <Expander x:Uid="EqualizerDialog_Advanced" IsExpanded="False">
+        <StackPanel Spacing="14">
+        <TextBlock x:Uid="EqualizerDialog_AdvancedDescription" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
+        <Canvas x:Name="CurveCanvas" Height="96" SizeChanged="CurveCanvas_SizeChanged"
+                AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False">
+            <Polyline x:Name="EqCurve" Stroke="{ThemeResource SystemControlHighlightAccentBrush}" StrokeThickness="2"/>
+        </Canvas>
+        <TextBlock x:Uid="EqualizerDialog_CurveDescription" TextWrapping="Wrap" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+        <Grid ColumnSpacing="10" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Uid="EqualizerDialog_PreampTitle" FontSize="13"/>
+                <TextBlock x:Uid="EqualizerDialog_PreampDescription" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
+                <Slider x:Name="PreampSlider" Minimum="-24" Maximum="0" x:Uid="SoundStudio_Preamp"
+                        SmallChange="0.5" StepFrequency="0.5" Value="0" ValueChanged="Preamp_ValueChanged"/>
+                <TextBlock x:Name="EffectivePreampValue" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            </StackPanel>
+            <TextBlock x:Name="PreampValue" Grid.Column="1" MinWidth="52" VerticalAlignment="Center"
+                       HorizontalAlignment="Right" FontSize="12" Text="0 dB"/>
+        </Grid>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomTitle" FontSize="13"/>
+                <TextBlock x:Uid="EqualizerDialog_AutoHeadroomDescription" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            </StackPanel>
+            <ToggleSwitch x:Name="AutoHeadroomSwitch" Grid.Column="1" x:Uid="SoundStudio_Headroom"
+                          Toggled="AutoHeadroom_Toggled"
+                          Style="{StaticResource ReverseToggleSwitchStyle}"/>
+        </Grid>
         <ContentControl HorizontalContentAlignment="Stretch"
                         IsEnabled="{x:Bind IsEqualizerOn, Mode=OneWay}">
         <Grid Height="150">
@@ -195,63 +205,66 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value1" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band1" AutomationProperties.Name="31 Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band1" x:Uid="Studio_Band1" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="31"/>
             </StackPanel>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value2" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band2" AutomationProperties.Name="62 Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band2" x:Uid="Studio_Band2" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="62"/>
             </StackPanel>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value3" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band3" AutomationProperties.Name="125 Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band3" x:Uid="Studio_Band3" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="125"/>
             </StackPanel>
             <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value4" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band4" AutomationProperties.Name="250 Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band4" x:Uid="Studio_Band4" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="250"/>
             </StackPanel>
             <StackPanel Grid.Column="4" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value5" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band5" AutomationProperties.Name="500 Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band5" x:Uid="Studio_Band5" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="500"/>
             </StackPanel>
             <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value6" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band6" AutomationProperties.Name="1k Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band6" x:Uid="Studio_Band6" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="1k"/>
             </StackPanel>
             <StackPanel Grid.Column="6" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value7" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band7" AutomationProperties.Name="2k Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band7" x:Uid="Studio_Band7" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="2k"/>
             </StackPanel>
             <StackPanel Grid.Column="7" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value8" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band8" AutomationProperties.Name="4k Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band8" x:Uid="Studio_Band8" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="4k"/>
             </StackPanel>
             <StackPanel Grid.Column="8" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value9" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band9" AutomationProperties.Name="8k Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band9" x:Uid="Studio_Band9" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="8k"/>
             </StackPanel>
             <StackPanel Grid.Column="9" VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="Value10" HorizontalAlignment="Center" FontSize="10" Text="0"/>
-                <Slider x:Name="Band10" AutomationProperties.Name="16k Hz 增益" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
+                <Slider x:Name="Band10" x:Uid="Studio_Band10" Style="{StaticResource EqSliderStyle}" ValueChanged="Band_ValueChanged"/>
                 <TextBlock HorizontalAlignment="Center" FontSize="10" Text="16k"/>
             </StackPanel>
         </Grid>
 
         </ContentControl>
-
-        <Button x:Name="ResetButton"
-                HorizontalAlignment="Left"
-                Click="Reset_Click"
-                Content="全部归零"
-                FontSize="12"/>
+        <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Uid="EqualizerDialog_AdvancedBandsHelp" TextWrapping="Wrap" FontSize="11"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            <Button x:Name="ResetButton" Grid.Column="1" HorizontalAlignment="Right"
+                    Click="Reset_Click" FontSize="12"/>
+        </Grid>
+        </StackPanel>
+        </Expander>
     </StackPanel>
     </ScrollViewer>
 </ContentDialog>

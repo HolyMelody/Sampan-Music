@@ -368,7 +368,7 @@
                             <toolkit:SettingsCard HorizontalContentAlignment="Left" ContentAlignment="Left">
                                 <HyperlinkButton x:Uid="Settings_SourceCode"
                                                  Margin="-12,0,0,0"
-                                                 NavigateUri="https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer"/>
+                                                 NavigateUri="https://github.com/HolyMelody/Sampan-Music"/>
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>

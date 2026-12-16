@@ -1,4 +1,6 @@
 using System.Text;
+using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using UntamedMusicPlayer.Contracts.Services;
@@ -34,8 +36,14 @@ public sealed class LocalSettingsService : ILocalSettingsService
     /// 写盘串行锁, 避免并发写同一个文件
     /// </summary>
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly SemaphoreSlim _initializeLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, long> _keyGenerations = new();
+    // Order is assigned before the first await, not when a batch finishes.
+    private long _writeRequestOrder;
 
     private bool _isInitialized;
+    private Exception? _loadFailure;
+    private const string SoundTransactionKey = "SampanAIConfigurationTransaction";
 
     public LocalSettingsService(IOptions<LocalSettingsOptions> options)
     {
@@ -52,6 +60,9 @@ public sealed class LocalSettingsService : ILocalSettingsService
 
     private async Task InitializeAsync()
     {
+        await _initializeLock.WaitAsync();
+        try
+        {
         if (_isInitialized)
         {
             return;
@@ -73,10 +84,13 @@ public sealed class LocalSettingsService : ILocalSettingsService
                 // 文件坏了就当作空设置, 不让它把整个程序顶下来
                 _logger.ZLogError(ex, $"读取本地设置失败, 已回落为空设置");
                 _settings = [];
+                _loadFailure = ex;
             }
         }
 
         _isInitialized = true;
+        }
+        finally { _initializeLock.Release(); }
     }
 
     public async Task<T?> ReadSettingAsync<T>(string key)
@@ -85,6 +99,9 @@ public sealed class LocalSettingsService : ILocalSettingsService
         {
             if (RuntimeHelper.IsMSIX)
             {
+                if (ApplicationData.Current.LocalSettings.Values.TryGetValue(SoundTransactionKey, out var batch)
+                    && batch is ApplicationDataCompositeValue composite && composite.TryGetValue(key, out var saved))
+                    return await Json.ToObjectAsync<T>((string)saved);
                 if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var obj))
                 {
                     return await Json.ToObjectAsync<T>((string)obj);
@@ -110,6 +127,7 @@ public sealed class LocalSettingsService : ILocalSettingsService
 
     public async Task SaveSettingAsync<T>(string key, T? value)
     {
+        var generation = Interlocked.Increment(ref _writeRequestOrder);
         if (value is null)
         {
             return;
@@ -120,8 +138,25 @@ public sealed class LocalSettingsService : ILocalSettingsService
 
             if (RuntimeHelper.IsMSIX)
             {
+                await _writeLock.WaitAsync();
+                try
+                {
+                if (_keyGenerations.GetOrAdd(key, 0) > generation) return;
+                if (ApplicationData.Current.LocalSettings.Values.TryGetValue(SoundTransactionKey, out var batch)
+                    && batch is ApplicationDataCompositeValue composite && composite.ContainsKey(key))
+                {
+                    var replacement = new ApplicationDataCompositeValue();
+                    foreach (var pair in composite) replacement[pair.Key] = pair.Value;
+                    replacement[key] = text;
+                    ApplicationData.Current.LocalSettings.Values[SoundTransactionKey] = replacement;
+                    _keyGenerations[key] = generation;
+                    return;
+                }
                 ApplicationData.Current.LocalSettings.Values[key] = text;
+                _keyGenerations[key] = generation;
                 return;
+                }
+                finally { _writeLock.Release(); }
             }
 
             await InitializeAsync();
@@ -129,9 +164,11 @@ public sealed class LocalSettingsService : ILocalSettingsService
             await _writeLock.WaitAsync();
             try
             {
+                if (_keyGenerations.GetOrAdd(key, 0) > generation) return;
                 _settings[key] = text;
                 var snapshot = await Json.StringifyAsync(_settings);
                 await Task.Run(() => WriteSnapshot(snapshot));
+                _keyGenerations[key] = generation;
             }
             finally
             {
@@ -144,12 +181,122 @@ public sealed class LocalSettingsService : ILocalSettingsService
         }
     }
 
+    /// <summary>Reads a versioned, application-owned JSON value without masking corrupt content as a missing value.</summary>
+    public async Task<string?> ReadRawJsonSettingAsync(string key)
+    {
+        if (RuntimeHelper.IsMSIX)
+        {
+            await _writeLock.WaitAsync();
+            try
+            {
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(SoundTransactionKey, out var batch)
+                && batch is ApplicationDataCompositeValue composite && composite.TryGetValue(key, out var saved))
+                return saved as string;
+            return ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var value) ? value as string : null;
+            }
+            finally { _writeLock.Release(); }
+        }
+
+        await InitializeAsync();
+        if (_loadFailure is not null) throw new InvalidDataException("Local settings are corrupt; the original file was preserved.", _loadFailure);
+        await _writeLock.WaitAsync();
+        try { return _settings.GetValueOrDefault(key); }
+        finally { _writeLock.Release(); }
+    }
+
+    /// <summary>Atomically replaces one JSON setting and propagates persistence errors to transactional callers.</summary>
+    public Task SaveRawJsonSettingAtomicallyAsync(string key, string json) =>
+        SaveRawJsonSettingsAtomicallyAsync(new Dictionary<string, string> { [key] = json });
+
+    public async Task SaveRawJsonSettingsAtomicallyAsync(IReadOnlyDictionary<string, string> values)
+    {
+        var generation = Interlocked.Increment(ref _writeRequestOrder);
+        foreach (var pair in values)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(pair.Key);
+            using (JsonDocument.Parse(pair.Value)) { }
+        }
+
+        if (RuntimeHelper.IsMSIX)
+        {
+            await _writeLock.WaitAsync();
+            try
+            {
+            RejectSupersededBatch(values, generation);
+            // One composite replacement is the packaged equivalent of one file replacement.
+            var replacement = new ApplicationDataCompositeValue();
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(SoundTransactionKey, out var old)
+                && old is ApplicationDataCompositeValue composite)
+                foreach (var pair in composite) replacement[pair.Key] = pair.Value;
+            foreach (var pair in values) replacement[pair.Key] = pair.Value;
+            ApplicationData.Current.LocalSettings.Values[SoundTransactionKey] = replacement;
+            foreach (var pair in values) _keyGenerations[pair.Key] = generation;
+            return;
+            }
+            finally { _writeLock.Release(); }
+        }
+
+        await InitializeAsync();
+        await _writeLock.WaitAsync();
+        var previous = new Dictionary<string, string>(_settings);
+        try
+        {
+            RejectSupersededBatch(values, generation);
+            foreach (var pair in values) _settings[pair.Key] = pair.Value;
+            var snapshot = await Json.StringifyAsync(_settings);
+            await Task.Run(() => WriteSnapshotStrict(snapshot));
+            foreach (var pair in values) _keyGenerations[pair.Key] = generation;
+        }
+        catch
+        {
+            _settings = previous;
+            throw;
+        }
+        finally { _writeLock.Release(); }
+    }
+
+    // Caller holds _writeLock. Never silently apply only part of an obsolete transaction.
+    private void RejectSupersededBatch(IReadOnlyDictionary<string, string> values, long generation)
+    {
+        if (values.Keys.Any(key => _keyGenerations.GetOrAdd(key, 0) > generation))
+            throw new InvalidOperationException("The settings batch was superseded by a newer write.");
+    }
+
+    private void WriteSnapshotStrict(string content)
+    {
+        if (_loadFailure is not null) throw new InvalidDataException("Local settings are corrupt; refusing to overwrite the original file.", _loadFailure);
+        Directory.CreateDirectory(_applicationDataFolder);
+        var path = Path.Combine(_applicationDataFolder, _localsettingsFile);
+        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, content, Encoding.UTF8);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tempPath, path, true);
+                    return;
+                }
+                catch (IOException) when (attempt < 5)
+                {
+                    Thread.Sleep(60 * (attempt + 1));
+                }
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
     /// <summary>
     /// 先写自己的临时文件再整体替换, 写到一半被杀也不会留下半个 JSON.
     /// 替换被占用时退避重试, 仍失败就记一笔, 不影响程序继续跑.
     /// </summary>
     private void WriteSnapshot(string content)
     {
+        if (_loadFailure is not null) return;
         try
         {
             Directory.CreateDirectory(_applicationDataFolder);

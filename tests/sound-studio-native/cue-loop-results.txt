@@ -1,0 +1,124 @@
+
+format rate=44100 channels=1 BASS=2041203 BASSmix=2040c00 device=0(no-sound) BASS_CONFIG_BUFFER=1500 updateMs=10 deviceBuffer=30 infoLatency=5s
+  buffer-probe source-rendered=1.3000s mixer-heard-estimate=1.0482s mixer-rendered=1.0482s buffer-offset=11104.0000 samples / 251.7914 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=57330 pulseCount=13 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12
+buffer-profile rate=44100 channels=1 configMs=250 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=251.4319 ms CPU-BASS=0.2521%
+  buffer-probe source-rendered=2.1000s mixer-heard-estimate=1.0411s mixer-rendered=1.0411s buffer-offset=46699.0000 samples / 1058.9342 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=92610 pulseCount=21 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4
+buffer-profile rate=44100 channels=1 configMs=1500 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=511.6889 ms CPU-BASS=0.5383%
+seek rate=44100 channels=1 path=source-direct requested=178605 actual-source=178605 error=0 samples; heard-position-estimate=17159 seek-call=0.0203 ms capture-frame-before/after=35280/35280
+  immediate source-rendered=4.0500s mixer-heard-estimate=0.3891s mixer-rendered=0.3891s buffer-offset=161444.0000 samples / 3660.8617 ms
+  after playback source-rendered=6.9500s mixer-heard-estimate=5.4395s mixer-rendered=2.1895s buffer-offset=66614.0000 samples / 1510.5215 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=163170 pulseCount=37 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,37485,41895,46305,50715,55125,59535,63945,68355,72765,77175,81585,85995,90405,94815,99225,103635,108045,112455,116865,121275,125685,130095,134505,138915,143325,147735,152145,156555,160965 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5
+  first-captured-marker-at-or-after-request frame=37485 markerId=9
+  DSP max callback=0.0050 ms overflows=0
+seek rate=44100 channels=1 path=mixer-reset requested=178605 actual-source=179487 error=882 samples; heard-position-estimate=178605 seek-call=0.1342 ms capture-frame-before/after=31752/32634
+  immediate source-rendered=4.0700s mixer-heard-estimate=4.0500s mixer-rendered=0.0000s buffer-offset=882.0000 samples / 20.0000 ms
+  after playback source-rendered=7.3500s mixer-heard-estimate=5.8415s mixer-rendered=1.7915s buffer-offset=66524.0000 samples / 1508.4807 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=177282 pulseCount=41 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,33957,38367,42777,47187,51597,56007,60417,64827,69237,73647,78057,82467,86877,91287,95697,100107,104517,108927,113337,117747,122157,126567,130977,135387,139797,144207,148617,153027,157437,161847,166257,170667,175077 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9
+  first-captured-marker-at-or-after-request frame=33957 markerId=9
+  DSP max callback=0.0065 ms overflows=0
+  loop-running source-rendered=2.0100s mixer-heard-estimate=2.0056s mixer-rendered=2.6056s buffer-offset=194.0000 samples / 4.3991 ms
+loop rate=44100 channels=1 span=0.0500 s start=88200 end=90405 samples; mix-time-callbacks=42 play-time-callbacks=12 loop-seek-failures=0 callback-seek-max=0.0341 ms first-mix-to-play-sync=1043.2844 ms; CPU-BASS=0.4817%
+  loop-output-PCM (mixer DSP capture) renderedFrames=181251 pulseCount=63 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200,90405,92610,94815,97020,99225,101430,103635,105840,108045,110250,112455,114660,116865,119070,121275,123480,125685,127890,130095,132300,134505,136710,138915,141120,143325,145530,147735,149940,152145,154350,156555,158760,160965,163170,165375,167580,169785,171990,174195,176400,178605,180810 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+  loop-running source-rendered=2.0300s mixer-heard-estimate=2.0195s mixer-rendered=2.5195s buffer-offset=465.0000 samples / 10.5442 ms
+loop rate=44100 channels=1 span=0.5000 s start=88200 end=110250 samples; mix-time-callbacks=4 play-time-callbacks=1 loop-seek-failures=0 callback-seek-max=0.0062 ms first-mix-to-play-sync=1270.0626 ms; CPU-BASS=0.4026%
+  loop-output-PCM (mixer DSP capture) renderedFrames=177723 pulseCount=41 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200,92610,97020,101430,105840,110250,114660,119070,123480,127890,132300,136710,141120,145530,149940,154350,158760,163170,167580,171990,176400 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8,4
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+tone-loop rate=44100 channels=1 span=0.0500 s boundaries=39 loop-boundary-jump max=0.4618 mean=0.4618 ordinary-tone-step-max=0.0304 frame; mix-time-callbacks=39
+tone-loop rate=44100 channels=1 span=0.5000 s boundaries=3 loop-boundary-jump max=0.5984 mean=0.5984 ordinary-tone-step-max=0.0304 frame; mix-time-callbacks=3
+lifecycle rate=44100 channels=1 cycles=20 repeated-seek/pause/resume/stop/track-switch/remove/free late-callbacks=0 missing-replacement-callbacks=0
+
+format rate=44100 channels=2 BASS=2041203 BASSmix=2040c00 device=0(no-sound) BASS_CONFIG_BUFFER=1500 updateMs=10 deviceBuffer=30 infoLatency=5s
+  buffer-probe source-rendered=1.2600s mixer-heard-estimate=1.0100s mixer-rendered=1.0100s buffer-offset=11023.0000 samples / 249.9546 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=55566 pulseCount=13 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12
+buffer-profile rate=44100 channels=2 configMs=250 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=256.2180 ms CPU-BASS=0.2916%
+  buffer-probe source-rendered=2.0400s mixer-heard-estimate=1.0012s mixer-rendered=1.0012s buffer-offset=45812.0000 samples / 1038.8209 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=89964 pulseCount=21 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4
+buffer-profile rate=44100 channels=2 configMs=1500 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=521.3800 ms CPU-BASS=0.5284%
+seek rate=44100 channels=2 path=source-direct requested=178605 actual-source=178605 error=0 samples; heard-position-estimate=15163 seek-call=0.0320 ms capture-frame-before/after=31752/31752
+  immediate source-rendered=4.0500s mixer-heard-estimate=0.3439s mixer-rendered=0.3439s buffer-offset=163439.0000 samples / 3706.0998 ms
+  after playback source-rendered=6.9800s mixer-heard-estimate=5.4754s mixer-rendered=2.1454s buffer-offset=66354.0000 samples / 1504.6259 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=160965 pulseCount=37 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,33957,38367,42777,47187,51597,56007,60417,64827,69237,73647,78057,82467,86877,91287,95697,100107,104517,108927,113337,117747,122157,126567,130977,135387,139797,144207,148617,153027,157437 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5
+  first-captured-marker-at-or-after-request frame=33957 markerId=9
+  DSP max callback=0.0119 ms overflows=0
+seek rate=44100 channels=2 path=mixer-reset requested=178605 actual-source=179487 error=882 samples; heard-position-estimate=178605 seek-call=0.1025 ms capture-frame-before/after=31752/32634
+  immediate source-rendered=4.0700s mixer-heard-estimate=4.0500s mixer-rendered=0.0000s buffer-offset=882.0000 samples / 20.0000 ms
+  after playback source-rendered=7.3900s mixer-heard-estimate=5.8924s mixer-rendered=1.8424s buffer-offset=66043.0000 samples / 1497.5737 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=179928 pulseCount=42 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,33957,38367,42777,47187,51597,56007,60417,64827,69237,73647,78057,82467,86877,91287,95697,100107,104517,108927,113337,117747,122157,126567,130977,135387,139797,144207,148617,153027,157437,161847,166257,170667,175077,179487 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10
+  first-captured-marker-at-or-after-request frame=33957 markerId=9
+  DSP max callback=0.0078 ms overflows=0
+  loop-running source-rendered=2.0200s mixer-heard-estimate=2.0138s mixer-rendered=2.4638s buffer-offset=272.0000 samples / 6.1678 ms
+loop rate=44100 channels=2 span=0.0500 s start=88200 end=90405 samples; mix-time-callbacks=39 play-time-callbacks=9 loop-seek-failures=0 callback-seek-max=0.0087 ms first-mix-to-play-sync=1040.3122 ms; CPU-BASS=0.6135%
+  loop-output-PCM (mixer DSP capture) renderedFrames=175077 pulseCount=60 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200,90405,92610,94815,97020,99225,101430,103635,105840,108045,110250,112455,114660,116865,119070,121275,123480,125685,127890,130095,132300,134505,136710,138915,141120,143325,145530,147735,149940,152145,154350,156555,158760,160965,163170,165375,167580,169785,171990,174195 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+  loop-running source-rendered=2.4500s mixer-heard-estimate=2.4468s mixer-rendered=2.4468s buffer-offset=141.0000 samples / 3.1973 ms
+loop rate=44100 channels=2 span=0.5000 s start=88200 end=110250 samples; mix-time-callbacks=3 play-time-callbacks=0 loop-seek-failures=0 callback-seek-max=0.0061 ms first-mix-to-play-sync=-1.0000 ms; CPU-BASS=0.4891%
+  loop-output-PCM (mixer DSP capture) renderedFrames=174195 pulseCount=40 pulseFrames=0,4410,8820,13230,17640,22050,26460,30870,35280,39690,44100,48510,52920,57330,61740,66150,70560,74970,79380,83790,88200,92610,97020,101430,105840,110250,114660,119070,123480,127890,132300,136710,141120,145530,149940,154350,158760,163170,167580,171990 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+tone-loop rate=44100 channels=2 span=0.0500 s boundaries=38 loop-boundary-jump max=0.4618 mean=0.4618 ordinary-tone-step-max=0.0304 frame; mix-time-callbacks=39
+tone-loop rate=44100 channels=2 span=0.5000 s boundaries=3 loop-boundary-jump max=0.5984 mean=0.5984 ordinary-tone-step-max=0.0304 frame; mix-time-callbacks=3
+lifecycle rate=44100 channels=2 cycles=20 repeated-seek/pause/resume/stop/track-switch/remove/free late-callbacks=0 missing-replacement-callbacks=0
+
+format rate=48000 channels=1 BASS=2041203 BASSmix=2040c00 device=0(no-sound) BASS_CONFIG_BUFFER=1500 updateMs=10 deviceBuffer=30 infoLatency=5s
+  buffer-probe source-rendered=1.2700s mixer-heard-estimate=1.0173s mixer-rendered=1.0173s buffer-offset=12130.0000 samples / 252.7083 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=60960 pulseCount=13 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12
+buffer-profile rate=48000 channels=1 configMs=250 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=260.9319 ms CPU-BASS=0.2624%
+  buffer-probe source-rendered=2.0600s mixer-heard-estimate=1.0154s mixer-rendered=1.0154s buffer-offset=50139.0000 samples / 1044.5625 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=98880 pulseCount=21 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4
+buffer-profile rate=48000 channels=1 configMs=1500 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=523.2248 ms CPU-BASS=0.4690%
+seek rate=48000 channels=1 path=source-direct requested=194400 actual-source=194400 error=0 samples; heard-position-estimate=19925 seek-call=0.0234 ms capture-frame-before/after=40320/40320
+  immediate source-rendered=4.0500s mixer-heard-estimate=0.4152s mixer-rendered=0.4152s buffer-offset=174470.0000 samples / 3634.7917 ms
+  after playback source-rendered=6.9800s mixer-heard-estimate=5.4832s mixer-rendered=2.2732s buffer-offset=71846.0000 samples / 1496.7917 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=180960 pulseCount=38 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,42720,47520,52320,57120,61920,66720,71520,76320,81120,85920,90720,95520,100320,105120,109920,114720,119520,124320,129120,133920,138720,143520,148320,153120,157920,162720,167520,172320,177120 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5
+  first-captured-marker-at-or-after-request frame=42720 markerId=9
+  DSP max callback=0.0043 ms overflows=0
+seek rate=48000 channels=1 path=mixer-reset requested=194400 actual-source=195360 error=960 samples; heard-position-estimate=194400 seek-call=0.1028 ms capture-frame-before/after=37440/38400
+  immediate source-rendered=4.0700s mixer-heard-estimate=4.0500s mixer-rendered=0.0000s buffer-offset=960.0000 samples / 20.0000 ms
+  after playback source-rendered=7.3800s mixer-heard-estimate=5.8795s mixer-rendered=1.8295s buffer-offset=72023.0000 samples / 1500.4792 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=197280 pulseCount=41 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,39840,44640,49440,54240,59040,63840,68640,73440,78240,83040,87840,92640,97440,102240,107040,111840,116640,121440,126240,131040,135840,140640,145440,150240,155040,159840,164640,169440,174240,179040,183840,188640,193440 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9
+  first-captured-marker-at-or-after-request frame=39840 markerId=9
+  DSP max callback=0.0052 ms overflows=0
+  loop-running source-rendered=2.0000s mixer-heard-estimate=2.0479s mixer-rendered=2.3979s buffer-offset=-2298.0000 samples / -47.8750 ms
+loop rate=48000 channels=1 span=0.0500 s start=96000 end=98400 samples; mix-time-callbacks=38 play-time-callbacks=7 loop-seek-failures=0 callback-seek-max=0.0431 ms first-mix-to-play-sync=1043.8512 ms; CPU-BASS=0.5404%
+  loop-output-PCM (mixer DSP capture) renderedFrames=187200 pulseCount=58 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000,98400,100800,103200,105600,108000,110400,112800,115200,117600,120000,122400,124800,127200,129600,132000,134400,136800,139200,141600,144000,146400,148800,151200,153600,156000,158400,160800,163200,165600,168000,170400,172800,175200,177600,180000,182400,184800 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+  loop-running source-rendered=2.4000s mixer-heard-estimate=2.3996s mixer-rendered=2.3996s buffer-offset=17.0000 samples / 0.3542 ms
+loop rate=48000 channels=1 span=0.5000 s start=96000 end=120000 samples; mix-time-callbacks=3 play-time-callbacks=0 loop-seek-failures=0 callback-seek-max=0.0068 ms first-mix-to-play-sync=-1.0000 ms; CPU-BASS=0.4580%
+  loop-output-PCM (mixer DSP capture) renderedFrames=187680 pulseCount=40 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000,100800,105600,110400,115200,120000,124800,129600,134400,139200,144000,148800,153600,158400,163200,168000,172800,177600,182400,187200 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+tone-loop rate=48000 channels=1 span=0.0500 s boundaries=37 loop-boundary-jump max=0.4595 mean=0.4595 ordinary-tone-step-max=0.0279 frame; mix-time-callbacks=37
+tone-loop rate=48000 channels=1 span=0.5000 s boundaries=3 loop-boundary-jump max=0.6004 mean=0.6004 ordinary-tone-step-max=0.0279 frame; mix-time-callbacks=3
+lifecycle rate=48000 channels=1 cycles=20 repeated-seek/pause/resume/stop/track-switch/remove/free late-callbacks=0 missing-replacement-callbacks=0
+
+format rate=48000 channels=2 BASS=2041203 BASSmix=2040c00 device=0(no-sound) BASS_CONFIG_BUFFER=1500 updateMs=10 deviceBuffer=30 infoLatency=5s
+  buffer-probe source-rendered=1.2600s mixer-heard-estimate=1.0043s mixer-rendered=1.0043s buffer-offset=12273.0000 samples / 255.6875 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=60480 pulseCount=13 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12
+buffer-profile rate=48000 channels=2 configMs=250 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=260.5721 ms CPU-BASS=0.3269%
+  buffer-probe source-rendered=2.0400s mixer-heard-estimate=1.0065s mixer-rendered=1.0065s buffer-offset=49610.0000 samples / 1033.5417 ms
+  buffer-output-PCM (mixer DSP capture) renderedFrames=97920 pulseCount=21 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4
+buffer-profile rate=48000 channels=2 configMs=1500 mixSyncs=1 playSyncs=1 first-mix-to-play-sync=521.7224 ms CPU-BASS=0.5892%
+seek rate=48000 channels=2 path=source-direct requested=194400 actual-source=194400 error=0 samples; heard-position-estimate=16782 seek-call=0.0257 ms capture-frame-before/after=34560/34560
+  immediate source-rendered=4.0500s mixer-heard-estimate=0.3497s mixer-rendered=0.3497s buffer-offset=177616.0000 samples / 3700.3333 ms
+  after playback source-rendered=6.9800s mixer-heard-estimate=5.4828s mixer-rendered=2.1528s buffer-offset=71867.0000 samples / 1497.2292 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=175200 pulseCount=37 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,36960,41760,46560,51360,56160,60960,65760,70560,75360,80160,84960,89760,94560,99360,104160,108960,113760,118560,123360,128160,132960,137760,142560,147360,152160,156960,161760,166560,171360 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5
+  first-captured-marker-at-or-after-request frame=36960 markerId=9
+  DSP max callback=0.0083 ms overflows=0
+seek rate=48000 channels=2 path=mixer-reset requested=194400 actual-source=195360 error=960 samples; heard-position-estimate=194400 seek-call=0.1701 ms capture-frame-before/after=35520/36480
+  immediate source-rendered=4.0700s mixer-heard-estimate=4.0500s mixer-rendered=0.0000s buffer-offset=960.0000 samples / 20.0000 ms
+  after playback source-rendered=7.5400s mixer-heard-estimate=6.0454s mixer-rendered=1.9954s buffer-offset=71743.0000 samples / 1494.6458 ms
+  seek-output-PCM (mixer DSP capture) renderedFrames=203040 pulseCount=43 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,37920,42720,47520,52320,57120,61920,66720,71520,76320,81120,85920,90720,95520,100320,105120,109920,114720,119520,124320,129120,133920,138720,143520,148320,153120,157920,162720,167520,172320,177120,181920,186720,191520,196320,201120 markerIds=0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11
+  first-captured-marker-at-or-after-request frame=37920 markerId=9
+  DSP max callback=0.0097 ms overflows=0
+  loop-running source-rendered=2.0400s mixer-heard-estimate=2.0344s mixer-rendered=2.4344s buffer-offset=271.0000 samples / 5.6458 ms
+loop rate=48000 channels=2 span=0.0500 s start=96000 end=98400 samples; mix-time-callbacks=38 play-time-callbacks=8 loop-seek-failures=0 callback-seek-max=0.0459 ms first-mix-to-play-sync=1040.3029 ms; CPU-BASS=0.6407%
+  loop-output-PCM (mixer DSP capture) renderedFrames=189120 pulseCount=59 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000,98400,100800,103200,105600,108000,110400,112800,115200,117600,120000,122400,124800,127200,129600,132000,134400,136800,139200,141600,144000,146400,148800,151200,153600,156000,158400,160800,163200,165600,168000,170400,172800,175200,177600,180000,182400,184800,187200 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+  loop-running source-rendered=2.3900s mixer-heard-estimate=2.3996s mixer-rendered=2.3996s buffer-offset=-460.0000 samples / -9.5833 ms
+loop rate=48000 channels=2 span=0.5000 s start=96000 end=120000 samples; mix-time-callbacks=3 play-time-callbacks=0 loop-seek-failures=0 callback-seek-max=0.0058 ms first-mix-to-play-sync=-1.0000 ms; CPU-BASS=0.5413%
+  loop-output-PCM (mixer DSP capture) renderedFrames=187680 pulseCount=40 pulseFrames=0,4800,9600,14400,19200,24000,28800,33600,38400,43200,48000,52800,57600,62400,67200,72000,76800,81600,86400,91200,96000,100800,105600,110400,115200,120000,124800,129600,134400,139200,144000,148800,153600,158400,163200,168000,172800,177600,182400,187200 markerIds=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8,4,5,6,7,8
+  post-free callback delta=0 invalid-source-get=18446744073709551615
+tone-loop rate=48000 channels=2 span=0.0500 s boundaries=37 loop-boundary-jump max=0.4595 mean=0.4595 ordinary-tone-step-max=0.0279 frame; mix-time-callbacks=37
+tone-loop rate=48000 channels=2 span=0.5000 s boundaries=3 loop-boundary-jump max=0.6004 mean=0.6004 ordinary-tone-step-max=0.0279 frame; mix-time-callbacks=3
+lifecycle rate=48000 channels=2 cycles=20 repeated-seek/pause/resume/stop/track-switch/remove/free late-callbacks=0 missing-replacement-callbacks=0

@@ -237,7 +237,7 @@
             <Border x:Name="CoverBorder"
                     Grid.Row="0" Grid.Column="0"
                     Padding="0"
-                    CornerRadius="10">
+                    CornerRadius="{StaticResource SampanRadiusL}" BorderBrush="{ThemeResource SampanEdgeBrush}" BorderThickness="1">
                 <Border.ContextFlyout>
                     <MenuFlyout>
                         <MenuFlyoutItem x:Uid="Songs_Play"

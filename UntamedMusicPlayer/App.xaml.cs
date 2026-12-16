@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using UntamedMusicPlayer.Activation;
+using UntamedMusicPlayer.AIConfiguration;
 using UntamedMusicPlayer.Contracts.Services;
 using UntamedMusicPlayer.Helpers;
 using UntamedMusicPlayer.Models;
@@ -78,6 +79,13 @@ public sealed partial class App : Application
                     services.AddSingleton<IColorExtractionService, ColorExtractionService>();
                     services.AddSingleton<IDynamicBackgroundService, DynamicBackgroundService>();
                     services.AddSingleton<IActivationService, ActivationService>();
+                    services.AddSingleton<IAIConfigurationCodec, AIConfigurationCodec>();
+                    services.AddSingleton<IAIConfigurationRuntime, SampanAIConfigurationRuntime>();
+                    services.AddSingleton<IAIConfigurationStore, LocalSettingsAIConfigurationStore>();
+                    services.AddSingleton<IApiCredentialStore, WindowsCredentialApiCredentialStore>();
+                    services.AddSingleton<HttpClient>();
+                    services.AddSingleton<IAIProvider, OpenAICompatibleProvider>();
+                    services.AddSingleton<IAIConfigurationService, AIConfigurationService>();
 
                     // Online Services
                     services.AddSingleton<CloudMusicApiService>();

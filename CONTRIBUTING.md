@@ -27,7 +27,7 @@
 使用 Git 克隆本项目到本地：
 
 ```bash
-git clone https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer.git
+git clone https://github.com/HolyMelody/Sampan-Music.git
 ```
 
 ### 3. 在 Visual Studio 中打开项目

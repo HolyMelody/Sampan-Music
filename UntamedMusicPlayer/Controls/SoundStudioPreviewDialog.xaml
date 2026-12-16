@@ -1,0 +1,54 @@
+<ContentDialog x:Class="UntamedMusicPlayer.Controls.SoundStudioPreviewDialog"
+               x:Uid="SoundStudioPreview"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:viewModels="using:UntamedMusicPlayer.ViewModels"
+               Style="{StaticResource NormalContentDialogStyle}">
+    <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="520" MinWidth="260" Spacing="12" Margin="0,0,12,0">
+            <TextBlock x:Uid="SoundStudioPreview_KindLabel" FontWeight="SemiBold"/>
+            <TextBlock Text="{x:Bind ViewModel.Kind}" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock x:Uid="SoundStudioPreview_BaseRevision"/>
+                <TextBlock Text="{x:Bind ViewModel.BaseRevision}"/>
+            </StackPanel>
+            <TextBlock Text="{x:Bind ViewModel.Explanation}" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBlock x:Uid="SoundStudioPreview_Changes" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Changes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="viewModels:SoundStudioPreviewChange">
+                        <StackPanel Spacing="4" Margin="0,8">
+                            <TextBlock Text="{x:Bind Field}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock x:Uid="SoundStudioPreview_CurrentLabel" FontSize="11"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock x:Uid="SoundStudioPreview_ProposedLabel" Grid.Column="1" FontSize="11"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind CurrentValue}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind ProposedValue}" TextWrapping="Wrap"/>
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Uid="SoundStudioPreview_Warnings" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Warnings}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Uid="SoundStudioPreview_CommitNote" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

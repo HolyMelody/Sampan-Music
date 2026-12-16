@@ -46,7 +46,7 @@ Open Sound Studio from **Settings → Sound Studio**. Start with a tone preset a
 | Method              | Link                                                                                             | Notes                         |
 | ------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
 | **Verified build**  | Use the complete x64 portable publish folder and double-click `SampanMusic.exe` | Portable, direct launch |
-| **GitHub Release**  | [Download](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/releases) | Manual installation           |
+| **GitHub Release**  | [Download](https://github.com/HolyMelody/Sampan-Music/releases) | Manual installation           |
 | **123 Cloud Drive** | [Download](https://www.123865.com/s/yvXSVv-j2mFd)                                                | Mirror source for China users |
 
 The upstream GitHub and cloud links are historical references and do not contain this local Sampan portable delivery. An unsigned MSIX is a build artifact, not an installed upgrade. Keep the complete portable folder; see the [delivery verification record](continuation-verification.md) for the verified desktop entry.
@@ -63,9 +63,9 @@ Windows 10 2004 or later
 
 ## ❓ Troubleshooting
 
-- **App fails to open after installation**: Try restarting your computer. If the issue persists, uninstall and reinstall the app. If it still doesn't work, please submit an [Issue](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/issues).
+- **App fails to open after installation**: Try restarting your computer. If the issue persists, uninstall and reinstall the app. If it still doesn't work, please submit an [Issue](https://github.com/HolyMelody/Sampan-Music/issues).
 - **File System Error (12007) on launch**: Ensure you are connected to the internet, then uninstall and reinstall the app.
-- **App crashes on startup or frequently**: Please submit an [Issue](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/issues).
+- **App crashes on startup or frequently**: Please submit an [Issue](https://github.com/HolyMelody/Sampan-Music/issues).
 - **Acrylic effects not showing**:
   1. Go to Windows **Settings > Personalization > Colors** and turn on **Transparency effects**. Disable "Battery saver" mode and restart the player.
   2. In the player's settings, set "Window Material" to **Desktop Acrylic, Acrylic Base or Acrylic Thin**, and lower the opacity.
@@ -100,7 +100,7 @@ We welcome any form of contribution! If you have the following needs, feel free 
 - 🔧 **Code Contributions** - Improve the code? Submit a Pull Request
 
 For
-detailed [contribution guidelines](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer?tab=contributing-ov-file),
+detailed [contribution guidelines](https://github.com/HolyMelody/Sampan-Music?tab=contributing-ov-file),
 please refer to our project page.
 
 ## 🌍 Translation
@@ -128,11 +128,11 @@ Current translation status:
 
 ## ⭐ Star History
 
-<a href="https://www.star-history.com/?repos=LanZhan-Harmony%2FWindowsMusicPlayer-TheUntamedMusicPlayer&type=date&legend=bottom-right">
+<a href="https://www.star-history.com/?repos=HolyMelody%2FSampan-Music&type=date&legend=bottom-right">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=HolyMelody/Sampan-Music&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=HolyMelody/Sampan-Music&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=HolyMelody/Sampan-Music&type=date&legend=top-left" />
  </picture>
 </a>
 
@@ -148,4 +148,4 @@ Special thanks to the following open-source projects and developers for their su
 ## 📚 Project Dependencies
 
 For detailed information about all dependencies and libraries used in this project, please
-visit [project dependencies page](https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer/network/dependencies).
+visit [project dependencies page](https://github.com/HolyMelody/Sampan-Music/network/dependencies).

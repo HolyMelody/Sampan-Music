@@ -36,7 +36,7 @@ public static partial class Settings
         get;
         set
         {
-            if (field != value) { field = value; _localSettingsService.SaveSettingAsync(nameof(IsLoudnessNormalizationEnabled), value); Data.MusicPlayer?.RefreshNormalization(); }
+            if (field != value) { field = value; SaveSoundSettingAsync(nameof(IsLoudnessNormalizationEnabled), value); if (!_applyingAIConfiguration) Data.MusicPlayer?.RefreshNormalization(); }
         }
     }
 
@@ -47,7 +47,7 @@ public static partial class Settings
         set
         {
             value = Math.Clamp(value, -30, -5);
-            if (field != value) { field = value; _localSettingsService.SaveSettingAsync(nameof(LoudnessTargetLufs), value); Data.MusicPlayer?.RefreshNormalization(); }
+            if (field != value) { field = value; SaveSoundSettingAsync(nameof(LoudnessTargetLufs), value); if (!_applyingAIConfiguration) Data.MusicPlayer?.RefreshNormalization(); }
         }
     } = -18;
 
@@ -359,7 +359,7 @@ public static partial class Settings
             if (field != value)
             {
                 field = value;
-                _localSettingsService.SaveSettingAsync(nameof(IsEqualizerOn), value);
+                SaveSoundSettingAsync(nameof(IsEqualizerOn), value);
             }
         }
     }
@@ -388,7 +388,7 @@ public static partial class Settings
         set
         {
             field = value;
-            _localSettingsService.SaveSettingAsync(nameof(EqualizerBands), value);
+            SaveSoundSettingAsync(nameof(EqualizerBands), value);
         }
     } = new double[10];
 
@@ -549,14 +549,14 @@ public static partial class Settings
                     App.Current.RequestedTheme == ApplicationTheme.Dark ? darkColor : lightColor;
                 IsAutoHidePlaybackControlBar = true;
             }
-            InitializedLaterAsync();
+            await InitializedLaterAsync();
         }
         catch { }
     }
 
-    public static void InitializedLaterAsync()
+    public static Task InitializedLaterAsync()
     {
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             IsEqualizerOn = await _localSettingsService.ReadSettingAsync<bool>(
                 nameof(IsEqualizerOn)

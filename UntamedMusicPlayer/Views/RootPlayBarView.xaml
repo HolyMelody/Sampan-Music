@@ -74,11 +74,18 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <!--  一条发丝线，把播放条与页面分开  -->
-        <Border Grid.Row="0" Grid.ColumnSpan="3"
-                Height="1" VerticalAlignment="Top"
-                Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                Opacity="0.7"/>
+        <!--  一条阴阳边：上半受光、下半背光，把播放条抬成浮面  -->
+        <Grid Grid.Row="0"
+              Grid.ColumnSpan="3"
+              Height="2"
+              VerticalAlignment="Top">
+            <Border Height="1"
+                    VerticalAlignment="Top"
+                    Background="{ThemeResource SampanEdgeLightBrush}"/>
+            <Border Height="1"
+                    VerticalAlignment="Bottom"
+                    Background="{ThemeResource SampanEdgeShadeBrush}"/>
+        </Grid>
 
         <!--  进度条：极细的一行，左右各一个小时间  -->
         <Grid Grid.Row="0" Grid.ColumnSpan="3">
@@ -190,7 +197,7 @@
                         Width="46" Height="46"
                         Padding="0"
                         HorizontalAlignment="Left" VerticalAlignment="Center"
-                        CornerRadius="2"
+                        CornerRadius="{StaticResource SampanRadiusXS}" BorderBrush="{ThemeResource SampanEdgeBrush}" BorderThickness="1"
                         Visibility="{x:Bind GetNotDetailedVisibility(ViewModel.IsDetail), Mode=OneWay}">
                     <Canvas>
                         <Image x:Name="ControllerCover"

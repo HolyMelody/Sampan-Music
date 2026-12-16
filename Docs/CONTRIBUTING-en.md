@@ -26,7 +26,7 @@ When installing Visual Studio 2026, please select the following workload:
 Use Git to clone this project to your local machine:
 
 ```bash
-git clone https://github.com/LanZhan-Harmony/WindowsMusicPlayer-TheUntamedMusicPlayer.git
+git clone https://github.com/HolyMelody/Sampan-Music.git
 ```
 
 ### 3. Open the Project in Visual Studio
