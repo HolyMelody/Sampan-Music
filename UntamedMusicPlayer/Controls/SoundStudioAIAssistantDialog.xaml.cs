@@ -250,9 +250,9 @@ public sealed partial class SoundStudioAIAssistantDialog : ContentDialog
         AIConfigurationConflictException => "SoundStudioAI.ConfigurationConflict",
         AggregateException when configurationOperation => "SoundStudioAI.PersistenceRecoveryFailed",
         IOException or UnauthorizedAccessException when configurationOperation => "SoundStudioAI.PersistenceFailed",
-        InvalidOperationException ex when ex.Message.Contains("EQ was rejected by the playback engine", StringComparison.Ordinal)
+        InvalidOperationException rejected when rejected.Message.Contains("EQ was rejected by the playback engine", StringComparison.Ordinal)
             => "SoundStudioAI.NativeRejected",
-        InvalidOperationException ex when ex.Message.Contains("Pause playback, then create a new preview", StringComparison.Ordinal)
+        InvalidOperationException paused when paused.Message.Contains("Pause playback, then create a new preview", StringComparison.Ordinal)
             => "SoundStudioAI.EqPauseRequired",
         KeyNotFoundException => "SoundStudioAI.StalePreview",
         _ => "SoundStudioAI.OperationFailed",

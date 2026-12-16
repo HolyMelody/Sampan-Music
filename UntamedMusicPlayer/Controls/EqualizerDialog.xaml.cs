@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -43,13 +44,14 @@ public sealed partial class EqualizerDialog
 
     private bool _openAiAfterClose;
     private bool _isLoading = true;
-    private bool _isDirty;
     private AudioState? _initialState;
     private bool? _bypassEqualizerOn;
     private double _lastTempoRatio = 1.1;
     private double _lastPitchSemitones = 1;
     private int _lastReverbMix = 20;
     private UIElement? _dialogRoot;
+    private DispatcherQueueTimer? _pushThrottle;
+    private DispatcherQueueTimer? _reverbThrottle;
     private readonly PointerEventHandler _outsidePointerHandler;
 
     private void OpenAI_Click(object sender, RoutedEventArgs e)
@@ -75,7 +77,7 @@ public sealed partial class EqualizerDialog
         catch (InvalidOperationException) { }
     }
 
-    private void Dialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    private async void Dialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
         _dialogRoot?.RemoveHandler(PointerPressedEvent, _outsidePointerHandler);
         _dialogRoot = null;
@@ -86,7 +88,13 @@ public sealed partial class EqualizerDialog
             IsEqualizerOn = wasEqualizerOn;
             PowerSwitch.IsEnabled = true;
         }
-        if (_isDirty) Apply();
+        // 关窗一律以界面上的状态为准：先按当前滑杆落内存并立刻下发，再等写盘结束。
+        // 不再看“有没有拖动过”，所以 X、点外部、切页关掉都不会把改动丢掉。
+        Apply(immediate: true);
+        // 停掉还没触发的节流定时器，避免关窗后又补一次旧值；混响按当前内存态补一次最终下发。
+        _reverbThrottle?.Stop();
+        Data.MusicPlayer.RefreshSoundField();
+        await Settings.PersistSoundSettingsAsync();
         if (_openAiAfterClose && XamlRoot is { } root)
         {
             _openAiAfterClose = false;
@@ -165,7 +173,8 @@ public sealed partial class EqualizerDialog
             field = value;
             OnPropertyChanged(nameof(IsEqualizerOn));
             Settings.IsEqualizerOn = value;
-            Apply();
+            // 加载/还原过程中不动滑杆以外的状态，避免把还没刷新的滑杆写回去
+            Apply(immediate: !_isLoading);
         }
     } = Settings.IsEqualizerOn;
 
@@ -348,7 +357,7 @@ public sealed partial class EqualizerDialog
     {
         if (_isLoading) return;
         Settings.EqualizerAutoHeadroom = AutoHeadroomSwitch.IsOn;
-        Apply();
+        Apply(immediate: true);
     }
 
     private void Tempo_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -398,7 +407,8 @@ public sealed partial class EqualizerDialog
         if (_isLoading) return;
         Settings.ReverbMixPercent = Math.Clamp((int)Math.Round(ReverbSlider.Value), 0, 60);
         ReverbValue.Text = $"{Settings.ReverbMixPercent}%";
-        Data.MusicPlayer.RefreshSoundField();
+        // 混响滑杆同样逐像素触发，原生每次都会拆挂整套效果器，这里和均衡一样合并下发。
+        ScheduleSoundFieldPush();
         SyncEffectSwitches();
     }
 
@@ -434,7 +444,6 @@ public sealed partial class EqualizerDialog
             return;
         }
         UpdateValues();
-        _isDirty = true;
         // 拖了滑杆就不再认原预设，除非正好又对上
         var current = CurrentBands();
         var index = PresetBox.Items.Count - 1;
@@ -486,7 +495,7 @@ public sealed partial class EqualizerDialog
         UpdateValues();
         _isLoading = false;
         Settings.EqualizerPreset = index;
-        Apply();
+        Apply(immediate: true);
     }
 
     private void SaveUserPreset_Click(object sender, RoutedEventArgs e)
@@ -575,23 +584,65 @@ public sealed partial class EqualizerDialog
         UpdateDeleteButton();
         UpdatePresetDescription();
         Data.MusicPlayer.RefreshSoundField();
-        Apply();
+        Apply(immediate: true);
     }
 
     /// <summary>
     /// 写回设置，并在播放线程应用效果，避免 UI 等待原生开流。
+    /// 拖动滑杆时用节流合并下发，关窗时走 immediate 立刻推一次。
     /// </summary>
-    private void Apply()
+    private void Apply(bool immediate = false)
     {
-        if (_isLoading) return;
+        if (_isLoading && !immediate) return;
         Settings.EqualizerBands = CurrentBands();
         UpdatePreampValue();
-        Data.MusicPlayer.RefreshEqualizer();
-        _isDirty = false;
-        if (!_isLoading && _initialState is not null)
+        if (immediate)
+        {
+            _pushThrottle?.Stop();
+            Data.MusicPlayer.RefreshEqualizer();
+        }
+        else
+        {
+            ScheduleEqualizerPush();
+        }
+        if (_initialState is not null)
         {
             UpdateUndoButton();
         }
+    }
+
+    /// <summary>
+    /// 拖动十段滑杆会一个像素一次事件，逐次调原生既费又容易爆音，这里合并成 120 ms 一次。
+    /// </summary>
+    private void ScheduleEqualizerPush()
+    {
+        if (_pushThrottle is null)
+        {
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(120);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => Data.MusicPlayer.RefreshEqualizer();
+            _pushThrottle = timer;
+        }
+        _pushThrottle.Stop();
+        _pushThrottle.Start();
+    }
+
+    /// <summary>
+    /// 混响滑杆拖动合并成 120 ms 一次下发，避免逐次拆装 FreeVerb 造成卡顿或爆音。
+    /// </summary>
+    private void ScheduleSoundFieldPush()
+    {
+        if (_reverbThrottle is null)
+        {
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(120);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => Data.MusicPlayer.RefreshSoundField();
+            _reverbThrottle = timer;
+        }
+        _reverbThrottle.Stop();
+        _reverbThrottle.Start();
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e)

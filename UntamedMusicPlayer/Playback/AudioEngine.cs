@@ -268,6 +268,9 @@ public sealed partial class AudioEngine : IDisposable
             _lastAppliedSpeed = _state.Speed;
             Post(() => { if (version == Volatile.Read(ref _streamVersion)) _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds); });
             _lastAppliedPitch = _state.PitchSemitones;
+            // 新流是一张干净的 DSP 图，均衡与混响不会从旧流继承过来，这里按当前设置重挂。
+            PushEqualizer();
+            PushSoundField();
             return true;
         });
     }
@@ -473,6 +476,9 @@ public sealed partial class AudioEngine : IDisposable
             OnlinePlaybackCache.Prefetch(song, song.Path, AudioQualityService.Level);
         }
         Post(() => _state.TotalPlayingTime = TimeSpan.FromSeconds(totalSeconds));
+        // 倍速/音高重建流同样会丢掉挂在旧流上的效果，重建成功即重挂。
+        PushEqualizer();
+        PushSoundField();
         return true;
     }
 
@@ -633,11 +639,23 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 均衡器更新排入播放线程，避免在线开流持锁时阻塞 UI。
     /// </summary>
-    public void RefreshEqualizer() => _ = ExecuteOnPlaybackThreadAsync(() =>
+    public void RefreshEqualizer() => _ = ExecuteOnPlaybackThreadAsync(PushEqualizer);
+
+    public void RefreshSoundField() => _ = ExecuteOnPlaybackThreadAsync(PushSoundField);
+
+    /// <summary>
+    /// 只在播放线程内调用：均衡挂在 BASS 的 stream 上，换歌重建流后就没了，
+    /// 所以载入成功后要按当前设置重新挂一遍，不能只在对话框里推。
+    /// </summary>
+    private void PushEqualizer()
     {
         try
         {
             var bands = Settings.EqualizerBands;
+            if (bands.Length < 10)
+            {
+                return;
+            }
             NativeMethods.SetEqualizerEx(
                 Settings.IsEqualizerOn ? 1 : 0,
                 bands[0],
@@ -658,13 +676,14 @@ public sealed partial class AudioEngine : IDisposable
         {
             _logger.ZLogInformation(ex, $"应用均衡器设置失败");
         }
-    });
+    }
 
-    public void RefreshSoundField() => _ = ExecuteOnPlaybackThreadAsync(() =>
+    /// <summary>只在播放线程内调用：空间混响同样跟着 stream 走，换歌要重挂。</summary>
+    private void PushSoundField()
     {
         try { NativeMethods.SetSoundField(Settings.ReverbMixPercent / 100.0); }
         catch (Exception ex) { _logger.ZLogInformation(ex, $"应用空间混响设置失败"); }
-    });
+    }
 
     public void Dispose() => _ = DisposeAsync();
 

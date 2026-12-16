@@ -48,4 +48,24 @@ public static partial class Settings
         var reserve = bands.Where(double.IsFinite).Sum(gain => Math.Max(0, Math.Clamp(gain, -12, 12)));
         return Math.Min(manual, -reserve);
     }
+
+    /// <summary>
+    /// 把声音相关的键按当前内存态全部写盘并等写完。
+    /// 关掉声音工作室时调用：setter 里的保存是 fire-and-forget，
+    /// 拖完立刻关程序会来不及落盘，表现为“改了不保存”。
+    /// </summary>
+    internal static async Task PersistSoundSettingsAsync()
+    {
+        try
+        {
+            await SaveSoundSettingAsync(nameof(IsEqualizerOn), IsEqualizerOn);
+            await SaveSoundSettingAsync(nameof(EqualizerBands), EqualizerBands);
+            await SaveSoundSettingAsync(nameof(EqualizerPreset), EqualizerPreset);
+            await SaveSoundSettingAsync(nameof(EqualizerUserPresets), EqualizerUserPresets);
+            await SaveSoundSettingAsync(nameof(EqualizerPreampDb), EqualizerPreampDb);
+            await SaveSoundSettingAsync(nameof(EqualizerAutoHeadroom), EqualizerAutoHeadroom);
+            await SaveSoundSettingAsync(nameof(ReverbMixPercent), ReverbMixPercent);
+        }
+        catch { }
+    }
 }
