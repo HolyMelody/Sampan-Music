@@ -66,10 +66,12 @@ W06（2026-12-16）有publish exit0、SampanMusic.exe718848 bytes，SHA256 DA921
 
 实际搜索已覆盖D:/Melody、D:/Wu、E:/tmp-work顶层及Music候选目录；D:/Wu/Sampan系列属于搜索产品，不处理；E:/tmp-work/feizhou为空且归属不足，不删除；D:/Melody/Music内歌曲/歌词属于用户数据，未改动。Skill完全排除。
 
-最终按用户新增明确授权，仅清理两份已逐文件复核SHA256的纯交付副本：D:/Melody/SampanMusic，409文件373321708 bytes；D:/Melody/SampanMusic-7de9c73，409文件389665260 bytes。实际删除818文件、762986968 bytes，两个源目录均已不存在；E盘完整副本保留。清理回执 evidence/cleanup-final-deliverables-receipt.json。早期六目录整批清理曾被审批拒绝；本次缩限到两份不含Git/编译缓存且无进程使用的交付目录后执行成功。其余四目录含源码、编译缓存或历史证据，359文件108502444 bytes保留源处；另20历史文件468981 bytes仍留存。
+最终按用户新增明确授权，仅清理两份已逐文件复核SHA256的纯交付副本：D:/Melody/SampanMusic，409文件373321708 bytes；D:/Melody/SampanMusic-7de9c73，409文件389665260 bytes。实际删除818文件、762986968 bytes，两个源目录均已不存在；E盘完整副本保留。清理回执 evidence/cleanup-final-deliverables-receipt.json。早期六目录整批Remove-Item调用在执行前被审批拒绝，原始原因仅为blocked by policy；本次缩限到两份不含Git/编译缓存且无进程使用的交付目录后执行成功。其余四目录audio-regression、audio-loudness-verification、cache-regression、audio-a-eq-harness仍属于旧拒绝项，保持受阻；含源码、编译缓存或历史证据，359文件108502444 bytes保留源处；根目录15份历史log/csv已逐文件复核E盘副本SHA256后删除414245 bytes，路径/回执见 evidence/cleanup-root-log-duplicates-receipt.json；全部20份历史文件在E盘保留，剩余5份任务/交接Markdown共54736 bytes仍保留源处。累计实际文件删除833个、763401213 bytes。
 
 旧SampanMusic-Archive.md（9796 bytes）含Studio A17许可细目，等待Studio覆盖/接收后再处理，不把它当第二份权威档。共享Git、W06运行目录和Studio工作树均未迁移/删除；这些是明确残留，不声称唯一文件夹归并已全部完成。
 
 下一位AI从本Markdown、manifest和git bundle恢复；先收取Studio对A41副本/A37删除/混合04覆盖回执，再按产品线协作处理仍保留的源码/编译缓存及共享Git迁移。产品侧仍缺独占物理gapless、设备切换/蓝牙、实曲听感、弱网恢复、完整UI与当前输出格式的同版本真实验收。重复调度与资源窗口细节已压缩到旧摘要证据，不再逐条扩写。完成收口后本愿景线程等待用户或下一位AI指令。
 
 任务书整理helper01a27cd5-09bc-7f91-bcfd-86e6cbcee0d5，turn01a27cd5-0f72-7383-acb6-0c4b5a6af464：原来源未找到，helper因上游服务断开失败，无新增产品结果；原任务书文件已保留。完整可用helper快照及hash见snapshots-index.json。
+
+A10归属已核准为Studio：来源01a27a3a-e101-7a60-bc33-eb175ec49abe，helper01a27cd4-0179-7e31-b643-6a204a668154；完整helper快照 evidence/conversations/helper-a10-routing.json.gz已转交Studio愿景/唯一writer，覆盖与删除由该owner负责，Original不计删除。
