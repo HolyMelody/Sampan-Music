@@ -15,6 +15,7 @@ namespace UntamedMusicPlayer.Services;
 public static class OnlineCoverImageLoader
 {
     private const int MaxCoverBytes = 12 * 1024 * 1024;
+    private const int MaxAttempts = 3;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
     private static readonly ILogger Logger = LoggingService.CreateLogger(nameof(OnlineCoverImageLoader));
     private static readonly HttpClient HttpClient = new(
@@ -46,8 +47,8 @@ public static class OnlineCoverImageLoader
 
         using var timeout = new CancellationTokenSource(RequestTimeout);
 
-        // 瞬时网络抖动给一次重试；取消、协议错误、超限均不重试。
-        for (var attempt = 0; attempt < 2; attempt++)
+        // 瞬时网络抖动给几次重试；取消、协议错误、超限均不重试。
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             try
             {
@@ -85,14 +86,15 @@ public static class OnlineCoverImageLoader
             }
             catch (Exception ex)
             {
-                Logger.LogInformation(ex, $"下载在线封面失败: {url}（第 {attempt + 1} 次）");
-                if (attempt == 1)
+                // 只记到路径为止：封面地址的查询串里带着音源令牌，不能进日志。
+                Logger.LogInformation(ex, $"下载在线封面失败: {uri.Scheme}://{uri.Authority}{uri.AbsolutePath}（第 {attempt + 1} 次）");
+                if (attempt == MaxAttempts - 1)
                 {
                     return null;
                 }
                 try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(300), timeout.Token).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(400 * (attempt + 1)), timeout.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

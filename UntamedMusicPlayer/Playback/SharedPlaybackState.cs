@@ -49,6 +49,12 @@ public sealed partial class SharedPlaybackState : ObservableObject
     [ObservableProperty]
     public partial IDetailedSongInfoBase? CurrentSong { get; set; }
 
+    /// <summary>
+    /// 当前歌曲对象自身字段变化（例如在线封面迟到）后，让界面沿 CurrentSong.Cover 这条路径重新取值。
+    /// 接口类型不实现 INotifyPropertyChanged，x:Bind 不会监听对象内部变化，只能由状态对象转发通知。
+    /// </summary>
+    public void NotifyCurrentSongChanged() => OnPropertyChanged(nameof(CurrentSong));
+
     public bool IsExclusiveMode { get; set; } = false;
 
     public async Task LoadStateAsync()

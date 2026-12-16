@@ -96,8 +96,11 @@ public sealed partial class MusicPlayer : IDisposable
 
     public void RefreshCoverIfCurrent(DetailedCloudOnlineSongInfo song)
     {
-        if (ReferenceEquals(State.CurrentSong, song))
-            _ = _smtcManager.SetCoverImageAndUpdateAsync();
+        if (!ReferenceEquals(State.CurrentSong, song)) return;
+        // 封面是异步到位的：播放栏和歌词页只监听 CurrentSong 换人，不监听对象内部字段，
+        // 这里主动广播一次，迟到的在线封面才会立刻换上。
+        State.NotifyCurrentSongChanged();
+        _ = _smtcManager.SetCoverImageAndUpdateAsync();
     }
 
     /// <summary>
