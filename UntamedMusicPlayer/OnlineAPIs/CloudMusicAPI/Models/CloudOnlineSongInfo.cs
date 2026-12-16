@@ -314,8 +314,21 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
                 IsOnline = true,
             };
             // Audio remains playable offline. Restore artwork from its independent
-            // stable-ID cache without making a network request on this fast path.
+            // stable-ID cache first; if that entry is missing, fetch it in the background
+            // so a song cached before its cover arrived does not keep the placeholder forever.
+            try
+            {
+                cachedSong.CoverPath = await ResolveAggregatorCoverUrlAsync(info).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.ZLogDebug(ex, $"解析在线封面地址失败: {info.Title}");
+            }
             await LoadCoverAsync(cachedSong, allowNetwork: false);
+            if (cachedSong.Cover is null && !string.IsNullOrWhiteSpace(cachedSong.CoverPath))
+            {
+                _ = LoadCoverInBackgroundAsync(cachedSong);
+            }
             return cachedSong;
         }
         if (info.SourceSlot != 0)
@@ -431,11 +444,7 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             await slots.EnsureLoadedAsync();
             var config = slots.Get(info.SourceSlot);
             var client = App.GetService<AggregatorClient>();
-            const string coverPrefix = "subsonic-cover:";
-            var coverUrl = info.AggregatorCoverUrl.StartsWith(coverPrefix, StringComparison.Ordinal)
-                ? AggregatorClient.GetSubsonicCoverUrl(config.BaseUrl, config.UserName, config.Token,
-                    info.AggregatorCoverUrl[coverPrefix.Length..])
-                : info.AggregatorCoverUrl;
+            var coverUrl = await ResolveAggregatorCoverUrlAsync(info).ConfigureAwait(false);
             detailedInfo.AggregatorCoverUrl = coverUrl;
             // A playlist stores the stable provider identity alongside display metadata. The
             // URL in Path is a short-lived playback link and may have expired since the song
@@ -478,6 +487,27 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
         }
     }
 
+    /// <summary>
+    /// Resolve the durable cover reference into a fetchable URL. Subsonic cover ids are
+    /// stored without credentials ("subsonic-cover:...") and need the source slot to sign the request.
+    /// </summary>
+    private static async Task<string> ResolveAggregatorCoverUrlAsync(BriefCloudOnlineSongInfo info)
+    {
+        var raw = info.AggregatorCoverUrl;
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        const string coverPrefix = "subsonic-cover:";
+        if (!raw.StartsWith(coverPrefix, StringComparison.Ordinal)) return raw;
+        var slots = App.GetService<SourceSlotService>();
+        await slots.EnsureLoadedAsync();
+        var config = slots.Get(info.SourceSlot);
+        return AggregatorClient.GetSubsonicCoverUrl(
+            config.BaseUrl,
+            config.UserName,
+            config.Token,
+            raw[coverPrefix.Length..]
+        );
+    }
+
     private static async Task LoadCoverInBackgroundAsync(DetailedCloudOnlineSongInfo info)
     {
         if (!await LoadCoverAsync(info).ConfigureAwait(false)) return;
@@ -492,6 +522,7 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
         try
         {
             var cachedBytes = await OnlineCoverCache.TryGetAsync(info).ConfigureAwait(false);
+            _logger.ZLogDebug($"封面缓存读取: {info.Title}, hit={cachedBytes is not null}");
             if (cachedBytes is not null)
             {
                 if (await DecodeAndSetCoverAsync(info, cachedBytes).ConfigureAwait(false)) return true;
@@ -501,6 +532,7 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
 
             if (!allowNetwork)
             {
+                _logger.ZLogDebug($"封面缓存缺失且离线: {info.Title}");
                 return false;
             }
 
@@ -513,6 +545,7 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             if (!await DecodeAndSetCoverAsync(info, bytes).ConfigureAwait(false)) return false;
             // 只有解码成功的结果才落盘; 网络失败不写缓存, 下次访问自然重试
             await OnlineCoverCache.StoreAsync(info, bytes).ConfigureAwait(false);
+            _logger.ZLogDebug($"封面缓存写入: {info.Title}, bytes={bytes.Length}");
             return true;
         }
         catch

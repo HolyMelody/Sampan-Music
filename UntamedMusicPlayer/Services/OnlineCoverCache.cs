@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI;
+using ZLogger;
 
 namespace UntamedMusicPlayer.Services;
 
@@ -12,6 +14,7 @@ public static class OnlineCoverCache
 {
     private const int MaxEntryBytes = 12 * 1024 * 1024;
     private const long MaxCacheBytes = 128L * 1024 * 1024;
+    private static readonly ILogger Logger = LoggingService.CreateLogger(nameof(OnlineCoverCache));
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly string Root = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -120,7 +123,9 @@ public static class OnlineCoverCache
         {
             return null;
         }
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        Logger.ZLogDebug($"cachekey cover: type={song.GetType().Name} slot={song.SourceSlot} identity={identity} key={key[..16]}");
+        return key;
     }
 
     private static void EvictUnsafe()

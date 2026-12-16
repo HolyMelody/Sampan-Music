@@ -328,6 +328,7 @@ public static class OnlinePlaybackCache
             ? "builtin|" + providerId
             : "source|" + online.SourceSlot + "|" + providerId;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity + "|quality=" + Math.Clamp(qualityLevel, 0, 2))));
+        Logger.ZLogDebug($"cachekey playback: type={online.GetType().Name} slot={online.SourceSlot} providerId={providerId} q={qualityLevel} key={key[..16]}");
         return Path.Combine(Root, key);
     }
 
