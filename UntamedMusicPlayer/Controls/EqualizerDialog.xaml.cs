@@ -42,7 +42,6 @@ public sealed partial class EqualizerDialog
         ("Classical", [1.5, 1.5, 1, 0.5, 0.5, 1, 1.5, 1.5, 1, 1]),
     ];
 
-    private bool _openAiAfterClose;
     private bool _isLoading = true;
     private AudioState? _initialState;
     private bool? _bypassEqualizerOn;
@@ -53,12 +52,6 @@ public sealed partial class EqualizerDialog
     private DispatcherQueueTimer? _pushThrottle;
     private DispatcherQueueTimer? _reverbThrottle;
     private readonly PointerEventHandler _outsidePointerHandler;
-
-    private void OpenAI_Click(object sender, RoutedEventArgs e)
-    {
-        _openAiAfterClose = true;
-        Hide();
-    }
 
     private void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
@@ -95,25 +88,6 @@ public sealed partial class EqualizerDialog
         _reverbThrottle?.Stop();
         Data.MusicPlayer.RefreshSoundField();
         await Settings.PersistSoundSettingsAsync();
-        if (_openAiAfterClose && XamlRoot is { } root)
-        {
-            _openAiAfterClose = false;
-            DispatcherQueue.TryEnqueue(async () =>
-            {
-                try { await SoundStudioAIAssistantDialog.RunAsync(root); }
-                catch
-                {
-                    var error = new ContentDialog
-                    {
-                        XamlRoot = root, RequestedTheme = RequestedTheme,
-                        Style = (Style)Application.Current.Resources["NormalContentDialogStyle"],
-                        Content = "SoundStudioAI.OperationFailed".GetLocalized(),
-                        CloseButtonText = "SoundStudioAI.CloseButtonText".GetLocalized(),
-                    };
-                    try { await error.ShowAsync(); } catch (InvalidOperationException) { }
-                }
-            });
-        }
     }
 
     private sealed record AudioState(

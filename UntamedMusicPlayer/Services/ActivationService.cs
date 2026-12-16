@@ -1,16 +1,14 @@
 using UntamedMusicPlayer.Activation;
 using UntamedMusicPlayer.Contracts.Services;
 using UntamedMusicPlayer.Models;
-using UntamedMusicPlayer.AIConfiguration;
 using ZLinq;
 
 namespace UntamedMusicPlayer.Services;
 
-public sealed class ActivationService(IEnumerable<IActivationHandler> activationHandlers, IAIConfigurationService aiConfigurationService)
+public sealed class ActivationService(IEnumerable<IActivationHandler> activationHandlers)
     : IActivationService
 {
     private readonly IEnumerable<IActivationHandler> _activationHandlers = activationHandlers;
-    private readonly IAIConfigurationService _aiConfigurationService = aiConfigurationService;
     private readonly IThemeSelectorService _themeSelectorService =
         App.GetService<IThemeSelectorService>();
     private readonly IMaterialSelectorService _materialSelectorService =
@@ -26,17 +24,6 @@ public sealed class ActivationService(IEnumerable<IActivationHandler> activation
         await HandleActivationAsync(activationArgs); // 通过 ActivationHandlers 处理激活
         App.MainWindow.Activate(); // 打开 MainWindow
         await StartupAsync(); // 在激活之后执行的任务
-        _ = InitializeAIAsync();
-    }
-
-    private async Task InitializeAIAsync()
-    {
-        try
-        {
-            await Data.MusicPlayer.WhenLoadedAsync();
-            await _aiConfigurationService.InitializeAsync();
-        }
-        catch { /* Playback stays available; AI entry points show InitializationError. */ }
     }
 
     private async Task InitializeAsync()

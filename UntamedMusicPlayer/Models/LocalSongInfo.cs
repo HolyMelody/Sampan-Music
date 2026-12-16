@@ -273,9 +273,10 @@ public sealed class DetailedLocalSongInfo : BriefLocalSongInfo, IDetailedSongInf
             BitRate = $"{musicFile.Properties.AudioBitrate} kbps";
             ModifiedDate = info.ModifiedDate;
             ItemType = System.IO.Path.GetExtension(Path).ToLower();
-            if (musicFile.Tag.Pictures.Length != 0)
+            // 内嵌标签封面优先; 缺失时回退歌曲同目录下的文件夹封面
+            var coverBuffer = CoverManager.GetSongCoverBytes(Path);
+            if (coverBuffer.Length != 0)
             {
-                var coverBuffer = musicFile.Tag.Pictures[0].Data.Data;
                 CoverBuffer = coverBuffer;
                 using var stream = new MemoryStream(coverBuffer);
                 Cover = new BitmapImage();

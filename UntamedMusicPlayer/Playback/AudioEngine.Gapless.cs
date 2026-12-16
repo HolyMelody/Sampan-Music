@@ -42,8 +42,13 @@ public sealed partial class AudioEngine
         {
             if (!NativeMethods.ConsumePreloadedTransition(out var id, out var duration, out var gap)) return null;
             _hasLoadedSong = true;
+            InvalidateSeek();
             _lastAppliedSpeed = _state.Speed;
             _lastAppliedPitch = _state.PitchSemitones;
+            // 预载流替换了原流：按当前设置把 EQ 与声场效果链重新挂到新流上，
+            // 避免无缝切换后 managed 跟踪的效果状态与 native 链漂移。
+            PushEqualizer();
+            PushSoundField();
             LogOutputInfo();
             return new GaplessTransition(id, duration, gap);
         });

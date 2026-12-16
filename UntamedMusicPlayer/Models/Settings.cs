@@ -13,6 +13,9 @@ public static partial class Settings
     private static readonly ILocalSettingsService _localSettingsService =
         App.GetService<ILocalSettingsService>();
 
+    private static Task SaveSoundSettingAsync<T>(string key, T value) =>
+        _localSettingsService.SaveSettingAsync(key, value);
+
     #region 设置属性
     /// <summary>
     /// 是否是第一次使用本软件
@@ -36,7 +39,7 @@ public static partial class Settings
         get;
         set
         {
-            if (field != value) { field = value; SaveSoundSettingAsync(nameof(IsLoudnessNormalizationEnabled), value); if (!_applyingAIConfiguration) Data.MusicPlayer?.RefreshNormalization(); }
+            if (field != value) { field = value; SaveSoundSettingAsync(nameof(IsLoudnessNormalizationEnabled), value); Data.MusicPlayer?.RefreshNormalization(); }
         }
     }
 
@@ -47,7 +50,7 @@ public static partial class Settings
         set
         {
             value = Math.Clamp(value, -30, -5);
-            if (field != value) { field = value; SaveSoundSettingAsync(nameof(LoudnessTargetLufs), value); if (!_applyingAIConfiguration) Data.MusicPlayer?.RefreshNormalization(); }
+            if (field != value) { field = value; SaveSoundSettingAsync(nameof(LoudnessTargetLufs), value); Data.MusicPlayer?.RefreshNormalization(); }
         }
     } = -18;
 
@@ -360,6 +363,7 @@ public static partial class Settings
             {
                 field = value;
                 SaveSoundSettingAsync(nameof(IsEqualizerOn), value);
+                Data.MusicPlayer?.RefreshEqualizer();
             }
         }
     }

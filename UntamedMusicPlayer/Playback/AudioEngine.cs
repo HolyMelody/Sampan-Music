@@ -42,6 +42,10 @@ public sealed partial class AudioEngine : IDisposable
     private double _lastAppliedSpeed = 1.0;
     private double _lastAppliedPitch;
     private long _streamVersion;
+    private volatile bool _seekPending;
+    private double _seekTargetSeconds;
+    private long _seekRetryVersion;
+    private int _seekRetryAttempts;
 
     public event Action? PlaybackEnded;
     public event Action? PlaybackFailed;
@@ -72,12 +76,19 @@ public sealed partial class AudioEngine : IDisposable
             await ExecuteOnPlaybackThreadAsync(InitializeBass);
             await ExecuteOnPlaybackThreadAsync(() => NativeMethods.SetPitch(_state.PitchSemitones));
             _lastAppliedPitch = _state.PitchSemitones;
+            _lastAppliedSpeed = _state.Speed;
             lock (_queueGate)
             {
                 if (_isDisposed) return;
                 _state.PropertyChanged += OnStateChanged;
                 InitializeLoudness();
             }
+            // 引擎就绪后按已回读的设置回推一次均衡/声场，避免启动回读早于 BASS 初始化而被丢弃。
+            await ExecuteOnPlaybackThreadAsync(() =>
+            {
+                PushEqualizer();
+                PushSoundField();
+            });
         }
         catch (Exception ex)
         {
@@ -210,15 +221,22 @@ public sealed partial class AudioEngine : IDisposable
     /// <summary>
     /// 载入要播放的歌曲
     /// </summary>
-    public Task<bool> LoadSongAsync()
+    public async Task<bool> LoadSongAsync()
     {
         var song = _state.CurrentSong;
         var version = Interlocked.Increment(ref _streamVersion);
-        return ExecuteOnPlaybackThreadAsync(() =>
+        if (song is null) return false;
+
+        // 在线曲目先完整缓冲到本地缓存文件再出声；本地文件路径不受影响。
+        var resolved = await ResolvePlaybackSourceAsync(song).ConfigureAwait(false);
+        if (version != Volatile.Read(ref _streamVersion) || !ReferenceEquals(song, _state.CurrentSong)) return false;
+
+        return await ExecuteOnPlaybackThreadAsync(() =>
         {
             Volatile.Write(ref _lastLoadCanRetrySourceFailure, 0);
             if (version != Volatile.Read(ref _streamVersion) || !ReferenceEquals(song, _state.CurrentSong)) return false;
             _hasLoadedSong = false;
+            InvalidateSeek();
             if (_state.CurrentSong is null)
             {
                 return false;
@@ -226,7 +244,7 @@ public sealed partial class AudioEngine : IDisposable
 
             ApplyLoudnessForCurrentSong();
             song = _state.CurrentSong;
-            var (streamPath, isOnlineStream, cacheHit) = ResolvePlaybackSource(song);
+            var (streamPath, isOnlineStream, cacheHit) = resolved;
             if (cacheHit) _logger.ZLogInformation($"使用在线歌曲本地缓存: {song.Title}");
 
             var success = NativeMethods.LoadSong(
@@ -284,6 +302,13 @@ public sealed partial class AudioEngine : IDisposable
         NativeMethods.CancelPreload();
         NativeMethods.Stop();
         _hasLoadedSong = false;
+        InvalidateSeek();
+    }
+
+    private void InvalidateSeek()
+    {
+        _seekPending = false;
+        Interlocked.Increment(ref _seekRetryVersion);
     }
 
     /// <summary>
@@ -442,6 +467,7 @@ public sealed partial class AudioEngine : IDisposable
     {
         Volatile.Write(ref _lastLoadCanRetrySourceFailure, 0);
         Interlocked.Increment(ref _streamVersion);
+        InvalidateSeek();
         var song = _state.CurrentSong;
         if (song is null)
         {
@@ -484,6 +510,18 @@ public sealed partial class AudioEngine : IDisposable
 
     internal static bool IsRetryableOnlineSourceError(int error) =>
         error is 2 or 40 or 41 or 44;
+
+    private async Task<(string Path, bool IsOnline, bool CacheHit)> ResolvePlaybackSourceAsync(UntamedMusicPlayer.Contracts.Models.IDetailedSongInfoBase song)
+    {
+        if (!song.IsOnline) return (song.Path, false, false);
+        if (OnlinePlaybackCache.TryGetCachedPath(song, AudioQualityService.Level, out var cachedPath))
+            return (cachedPath, false, true);
+        // 未命中缓存：完整下载到本地缓存文件；失败再回退直链流式播放，保留原有在线重试链路。
+        var cached = await OnlinePlaybackCache.EnsureCachedAsync(song, song.Path, AudioQualityService.Level).ConfigureAwait(false);
+        return cached is not null
+            ? (cached, false, true)
+            : (song.Path, true, false);
+    }
 
     private (string Path, bool IsOnline, bool CacheHit) ResolvePlaybackSource(UntamedMusicPlayer.Contracts.Models.IDetailedSongInfoBase song)
     {
@@ -549,6 +587,17 @@ public sealed partial class AudioEngine : IDisposable
     public async Task UpdatePositionAsync()
     {
         var version = Volatile.Read(ref _streamVersion);
+        // 拖动跳转尚未在原生侧落定时，定时器不回写旧位置，避免进度条弹回原点。
+        if (_seekPending)
+        {
+            var pendingPosition = await ExecuteOnPlaybackThreadAsync(GetPositionSeconds);
+            if (pendingPosition >= 0 && Math.Abs(pendingPosition - _seekTargetSeconds) <= 1.5)
+            {
+                _seekPending = false;
+                Post(() => { if (version == Volatile.Read(ref _streamVersion)) _state.CurrentPlayingTime = TimeSpan.FromSeconds(_seekTargetSeconds); });
+            }
+            return;
+        }
         var position = await ExecuteOnPlaybackThreadAsync(GetPositionSeconds);
         if (position >= 0)
         {
@@ -627,13 +676,53 @@ public sealed partial class AudioEngine : IDisposable
     /// </summary>
     private void SetPositionInternal(double targetSeconds)
     {
-        if (_hasLoadedSong)
+        if (!_hasLoadedSong) return;
+        _seekPending = true;
+        _seekTargetSeconds = targetSeconds;
+        _seekRetryAttempts = 0;
+        var ok = NativeMethods.SetPositionSeconds(targetSeconds);
+        // 无论成败都保留拖动后的位置：失败时不弹回原点，稍后在播放线程上重试。
+        Post(() =>
         {
-            NativeMethods.SetPositionSeconds(targetSeconds);
-            Post(() =>
-                _state.CurrentPlayingTime = TimeSpan.FromSeconds(targetSeconds)
-            );
+            if (_hasLoadedSong) _state.CurrentPlayingTime = TimeSpan.FromSeconds(targetSeconds);
+        });
+        if (ok)
+        {
+            _seekPending = false;
         }
+        else
+        {
+            ScheduleSeekRetry();
+        }
+    }
+
+    /// <summary>
+    /// 目标位置尚未缓冲好时，延迟重试跳转；重试次数封顶，超出后保留进度条位置等待下一次 seek。
+    /// </summary>
+    private void ScheduleSeekRetry()
+    {
+        var version = Interlocked.Increment(ref _seekRetryVersion);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(800).ConfigureAwait(false);
+            if (version != Volatile.Read(ref _seekRetryVersion)) return;
+            await ExecuteOnPlaybackThreadAsync(() =>
+            {
+                if (!_hasLoadedSong || !_seekPending) return;
+                if (NativeMethods.SetPositionSeconds(_seekTargetSeconds))
+                {
+                    _seekPending = false;
+                    var target = _seekTargetSeconds;
+                    Post(() => { if (_hasLoadedSong) _state.CurrentPlayingTime = TimeSpan.FromSeconds(target); });
+                    return;
+                }
+                if (++_seekRetryAttempts < 4)
+                {
+                    ScheduleSeekRetry();
+                }
+                // 缓冲迟迟跟不上：停止重试，进度条保留在拖动目标，等待下一次 seek 或切歌，不弹回原点。
+            });
+        });
     }
 
     /// <summary>

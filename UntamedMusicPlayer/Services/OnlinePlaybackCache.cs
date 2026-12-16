@@ -104,74 +104,104 @@ public static class OnlinePlaybackCache
         }
         catch (Exception ex)
         {
-            Logger.ZLogDebug($"在线歌曲缓存不可用: {song.Title}, reason={ex.GetType().Name}");
+            Logger.ZLogDebug($"在线歌曲缓存不可用: {online.Title}, reason={ex.GetType().Name}");
             return;
         }
-        _ = Task.Run(async () =>
+        _ = RunFillAsync(online, streamUrl, keyPath, key, cancellation);
+    }
+
+    /// <summary>
+    /// 等待当前曲目完整下载到本地缓存文件后返回缓存路径；下载失败、被取消或缓存被关闭时返回 null。
+    /// 复用在途下载任务，避免对同一首歌重复发起请求。
+    /// </summary>
+    public static async Task<string?> EnsureCachedAsync(IBriefSongInfoBase song, string streamUrl, int qualityLevel)
+    {
+        if (song is not IBriefOnlineSongInfo online || string.IsNullOrWhiteSpace(streamUrl)) return null;
+        var keyPath = GetKeyPath(online, qualityLevel);
+        if (keyPath is null) return null;
+        var key = Path.GetFileName(keyPath);
+        if (TryGetCachedPath(song, qualityLevel, out var cached)) return cached;
+
+        CancellationTokenSource? cancellation;
+        lock (Gate)
         {
-            var temp = Path.Combine(Root, key + ".part");
-            var slotAcquired = false;
-            try
+            if (!AutomaticCachingEnabled) return null;
+            if (!InProgress.TryGetValue(key, out cancellation))
             {
-                var token = cancellation.Token;
-                await DownloadSlots.WaitAsync(token).ConfigureAwait(false);
-                slotAcquired = true;
-                Directory.CreateDirectory(Root);
-                long entryLimit;
-                lock (Gate) entryLimit = Math.Min(MaxCacheBytes, CapacityBytes);
-                using var response = await Http.GetAsync(streamUrl, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.ContentRange is not null)
-                    throw new InvalidDataException("A partial range response is not a complete cache entry.");
-                var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (mediaType is "text/html" or "application/json" or "text/plain") throw new InvalidDataException("Response is not an audio stream.");
-                var extension = ExtensionFromContentType(mediaType);
-                var target = keyPath + extension;
-                var expectedBytes = response.Content.Headers.ContentLength;
-                if (expectedBytes > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
-                long total = 0;
-                await using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
-                await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
+                cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                InProgress.Add(key, cancellation);
+            }
+        }
+
+        return await RunFillAsync(online, streamUrl, keyPath, key, cancellation!).ConfigureAwait(false);
+    }
+
+    private static async Task<string?> RunFillAsync(IBriefOnlineSongInfo online, string streamUrl, string keyPath, string key, CancellationTokenSource cancellation)
+    {
+        var temp = Path.Combine(Root, key + ".part");
+        var slotAcquired = false;
+        try
+        {
+            var token = cancellation.Token;
+            await DownloadSlots.WaitAsync(token).ConfigureAwait(false);
+            slotAcquired = true;
+            Directory.CreateDirectory(Root);
+            long entryLimit;
+            lock (Gate) entryLimit = Math.Min(MaxCacheBytes, CapacityBytes);
+            using var response = await Http.GetAsync(streamUrl, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.ContentRange is not null)
+                throw new InvalidDataException("A partial range response is not a complete cache entry.");
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (mediaType is "text/html" or "application/json" or "text/plain") throw new InvalidDataException("Response is not an audio stream.");
+            var extension = ExtensionFromContentType(mediaType);
+            var target = keyPath + extension;
+            var expectedBytes = response.Content.Headers.ContentLength;
+            if (expectedBytes > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
+            long total = 0;
+            await using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+            await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
+            {
+                var buffer = new byte[128 * 1024];
+                while (true)
                 {
-                    var buffer = new byte[128 * 1024];
-                    while (true)
-                    {
-                        var read = await source.ReadAsync(buffer, token).ConfigureAwait(false);
-                        if (read == 0) break;
-                        total += read;
-                        if (total > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
-                        await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-                    }
-                    await output.FlushAsync(token).ConfigureAwait(false);
+                    var read = await source.ReadAsync(buffer, token).ConfigureAwait(false);
+                    if (read == 0) break;
+                    total += read;
+                    if (total > entryLimit) throw new InvalidDataException("Online stream exceeds cache entry limit.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                 }
+                await output.FlushAsync(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+            if (total < MinimumValidBytes) throw new InvalidDataException("Online stream response was incomplete.");
+            if (expectedBytes.HasValue && total != expectedBytes.Value) throw new InvalidDataException("Online stream length did not match the response headers.");
+            lock (Gate)
+            {
                 token.ThrowIfCancellationRequested();
-                if (total < MinimumValidBytes) throw new InvalidDataException("Online stream response was incomplete.");
-                if (expectedBytes.HasValue && total != expectedBytes.Value) throw new InvalidDataException("Online stream length did not match the response headers.");
-                lock (Gate)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (total > CapacityBytes) throw new InvalidDataException("Cache capacity was reduced during download.");
-                    File.Move(temp, target, true);
-                    foreach (var duplicate in Directory.EnumerateFiles(Root, key + ".*")
+                if (total > CapacityBytes) throw new InvalidDataException("Cache capacity was reduced during download.");
+                File.Move(temp, target, true);
+                foreach (var duplicate in Directory.EnumerateFiles(Root, key + ".*")
                                  .Where(file => !file.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
                                      && !string.Equals(file, target, StringComparison.OrdinalIgnoreCase)))
-                        try { File.Delete(duplicate); } catch { }
-                    EvictIfNeeded();
-                }
-                Logger.ZLogInformation($"在线歌曲已缓存: {song.Title}, bytes={total}");
+                    try { File.Delete(duplicate); } catch { }
+                EvictIfNeeded();
             }
-            catch (Exception ex)
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-                // Avoid writing stream URLs here: they may contain short-lived credentials.
-                Logger.ZLogDebug($"在线歌曲缓存未完成: {song.Title}, reason={ex.GetType().Name}");
-            }
-            finally
-            {
-                if (slotAcquired) DownloadSlots.Release();
-                lock (Gate) { InProgress.Remove(key); cancellation.Dispose(); }
-            }
-        });
+            Logger.ZLogInformation($"在线歌曲已缓存: {online.Title}, bytes={total}");
+            return target;
+        }
+        catch (Exception ex)
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            // Avoid writing stream URLs here: they may contain short-lived credentials.
+            Logger.ZLogDebug($"在线歌曲缓存未完成: {online.Title}, reason={ex.GetType().Name}");
+            return null;
+        }
+        finally
+        {
+            if (slotAcquired) DownloadSlots.Release();
+            lock (Gate) { InProgress.Remove(key); cancellation.Dispose(); }
+        }
     }
 
     /// <summary>Automatic filling can be disabled without deleting or disabling existing cache hits.</summary>

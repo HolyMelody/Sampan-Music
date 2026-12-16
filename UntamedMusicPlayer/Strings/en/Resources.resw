@@ -1351,68 +1351,10 @@
   <data name="SoundStudioPreview_Field_Events" xml:space="preserve"><value>DJ cue plan</value></data>
   <data name="SoundStudioPreview_Field_Generic" xml:space="preserve"><value>Configuration item</value></data>
   <data name="EqualizerDialog_CurveDescription.Text" xml:space="preserve"><value>Preview only: the curve runs from 31 Hz on the left to 16 kHz on the right. Each point reflects one EQ band.</value></data>
-  <data name="Studio_OpenAI.Content" xml:space="preserve"><value>AI configuration assistant</value></data>
-  <data name="SoundStudioAI.Title" xml:space="preserve"><value>AI configuration assistant</value></data>
-  <data name="SoundStudioAI.CloseButtonText" xml:space="preserve"><value>Close / cancel</value></data>
-  <data name="SoundStudioAI_Intro.Text" xml:space="preserve"><value>Export your current sound configuration or paste JSON returned by AI. Import and API requests create a preview; sound changes only after confirmation.</value></data>
-  <data name="SoundStudioAI_Kind.Header" xml:space="preserve"><value>Export type</value></data>
-  <data name="SoundStudioAI_ExportSection.Header" xml:space="preserve"><value>JSON import and export</value></data>
-  <data name="SoundStudioAI_ExportButton.Content" xml:space="preserve"><value>Export current configuration to text</value></data>
-  <data name="SoundStudioAI_Json.Header" xml:space="preserve"><value>Configuration JSON (select, copy, or paste)</value></data>
-  <data name="SoundStudioAI_Json.AutomationProperties.Name" xml:space="preserve"><value>Configuration JSON</value></data>
-  <data name="SoundStudioAI_CopyButton.Content" xml:space="preserve"><value>Copy JSON</value></data>
-  <data name="SoundStudioAI_ImportPreviewButton.Content" xml:space="preserve"><value>Preview pasted configuration</value></data>
-  <data name="SoundStudioAI_ApiSection.Header" xml:space="preserve"><value>Generate a recommendation with an API</value></data>
-  <data name="SoundStudioAI_Endpoint.Header" xml:space="preserve"><value>Full HTTPS endpoint (Chat Completions)</value></data>
-  <data name="SoundStudioAI_Model.Header" xml:space="preserve"><value>Model name</value></data>
-  <data name="SoundStudioAI_ApiKey.Header" xml:space="preserve"><value>API key (saved only in the system credential vault)</value></data>
-  <data name="SoundStudioAI_SaveKeyButton.Content" xml:space="preserve"><value>Save key</value></data>
-  <data name="SoundStudioAI_RequestLabel.Text" xml:space="preserve"><value>Review the endpoint, model, and request before sending. Your current sound settings are included and sent to the selected API.</value></data>
-  <data name="SoundStudioAI_RequestLabel.TextWrapping" xml:space="preserve"><value>Wrap</value></data>
-  <data name="SoundStudioAI_Prompt.Header" xml:space="preserve"><value>Listening goal and device description (omit private information)</value></data>
-  <data name="SoundStudioAI_RequestPreviewButton.Content" xml:space="preserve"><value>Review API request</value></data>
-  <data name="SoundStudioAI_SafetyNote.Text" xml:space="preserve"><value>Sampan validates allowed values and operations. DJ cue plans cannot be applied yet; loudness-matched A/B is not connected.</value></data>
-  <data name="SoundStudioAI.ExportReady" xml:space="preserve"><value>Current configuration exported. The text remains selectable if clipboard copying fails.</value></data>
-  <data name="SoundStudioAI.NothingToCopy" xml:space="preserve"><value>Export or paste JSON first.</value></data>
-  <data name="SoundStudioAI.Copied" xml:space="preserve"><value>JSON copied.</value></data>
-  <data name="SoundStudioAI.CopyFallback" xml:space="preserve"><value>Copy failed. Text is selected; press Ctrl+C or use the text menu to copy.</value></data>
-  <data name="SoundStudioAI.KeyRequired" xml:space="preserve"><value>Enter an API key.</value></data>
-  <data name="SoundStudioAI.KeySaved" xml:space="preserve"><value>Key saved to the system credential vault. The input has been cleared.</value></data>
-  <data name="SoundStudioAI.EndpointInvalid" xml:space="preserve"><value>Enter a full HTTPS endpoint without embedded credentials.</value></data>
-  <data name="SoundStudioAI.RequestFieldsRequired" xml:space="preserve"><value>Enter a model name and request.</value></data>
-  <data name="SoundStudioAI.RequestConfirmTitle" xml:space="preserve"><value>Review what will be sent to the API</value></data>
-  <data name="SoundStudioAI.SendButton" xml:space="preserve"><value>Send request</value></data>
-  <data name="SoundStudioAI.Requesting" xml:space="preserve"><value>Requesting a recommendation…</value></data>
-  <data name="SoundStudioAI.CancelRequest" xml:space="preserve"><value>Cancel request</value></data>
-  <data name="SoundStudioAI.Applied" xml:space="preserve"><value>Configuration applied.</value></data>
-  <data name="SoundStudioAI.Cancelled" xml:space="preserve"><value>Configuration was not applied. The current sound is unchanged.</value></data>
-  <data name="SoundStudioAI.Kind_SoundProfile" xml:space="preserve"><value>Sound profile</value></data>
-  <data name="SoundStudioAI.Kind_DjPlan" xml:space="preserve"><value>DJ cue plan (awaiting integration)</value></data>
-  <data name="SoundStudioAI.Kind_Unknown" xml:space="preserve"><value>Configuration</value></data>
-  <data name="SoundStudioAI.RequestFailed" xml:space="preserve"><value>API request failed. Check your connection and provider settings.</value></data>
-  <data name="SoundStudioAI.InitializationFailed" xml:space="preserve"><value>Sampan could not load or save sound settings. AI export, import, and requests are unavailable until the configuration service starts successfully; check app storage and restart.</value></data>
-  <data name="SoundStudioAI.PersistenceFailed" xml:space="preserve"><value>Sampan could not save the configuration. No change was confirmed; check available storage and try again.</value></data>
-  <data name="SoundStudioAI.PersistenceRecoveryFailed" xml:space="preserve"><value>Sampan could not safely complete or restore this change. Stop editing sound settings, restart the app, and review the current values before trying again.</value></data>
-  <data name="SoundStudioAI.ConfigurationConflict" xml:space="preserve"><value>Sound settings changed while this preview was open, so it was not applied. Create a new preview from the current settings.</value></data>
-  <data name="SoundStudioAI.EqConflictRecoveryFailed" xml:space="preserve"><value>Sound settings changed during EQ recovery, and the previous native EQ state could not be confirmed. Keep playback paused and restart Sampan before retrying.</value></data>
-  <data name="SoundStudioAI.NativeRejected" xml:space="preserve"><value>The playback engine rejected this EQ change. The candidate was not saved; keep playback paused and create a fresh preview.</value></data>
-  <data name="SoundStudioAI.EqPauseRequired" xml:space="preserve"><value>Pause playback, then create a new preview before applying this EQ change. Sampan will not pause playback automatically.</value></data>
-  <data name="SoundStudioAI.ContextExportFailed" xml:space="preserve"><value>The current sound settings could not be prepared, so nothing was sent. Check the settings and try again.</value></data>
-  <data name="SoundStudioAI.DjUnavailable" xml:space="preserve"><value>DJ cues cannot be applied until playback position, seeking, stopping, and rate behavior are verified.</value></data>
-  <data name="SoundStudioAI.InvalidConfiguration" xml:space="preserve"><value>The configuration was rejected. Check the JSON format and supported ranges.</value></data>
-  <data name="SoundStudioAI.RequestCancelled" xml:space="preserve"><value>Request cancelled. No configuration was applied.</value></data>
-  <data name="SoundStudioAI.CancelledNoPreview" xml:space="preserve"><value>The request was cancelled. No recommendation preview was opened and no settings were applied.</value></data>
-  <data name="SoundStudioAI.UnsupportedChange" xml:space="preserve"><value>This change cannot be applied with the currently integrated audio runtime.</value></data>
-  <data name="SoundStudioAI.StalePreview" xml:space="preserve"><value>The preview expired. Generate a new preview before confirming.</value></data>
-  <data name="SoundStudioAI.OperationFailed" xml:space="preserve"><value>The operation did not complete. Review the error and try again.</value></data>
-  <data name="SoundStudioAI_SoundProfileOption.Content" xml:space="preserve"><value>Sound profile</value></data>
-  <data name="SoundStudioAI_DjPlanOption.Content" xml:space="preserve"><value>DJ cue plan (awaiting integration)</value></data>
-  <data name="SoundStudioAI.PauseAndPreview" xml:space="preserve"><value>Changes affecting active audio may require pausing playback and generating a new preview. Sampan will not pause playback automatically.</value></data>
   <data name="SoundStudioPreview_Value_On" xml:space="preserve"><value>On</value></data>
   <data name="SoundStudioPreview_Value_Off" xml:space="preserve"><value>Off</value></data>
   <data name="SoundStudioPreview_Value_Headphones" xml:space="preserve"><value>Headphones</value></data>
   <data name="SoundStudioPreview_Value_Speakers" xml:space="preserve"><value>Speakers</value></data>
   <data name="SoundStudioPreview_Value_Car" xml:space="preserve"><value>Car</value></data>
   <data name="SoundStudioPreview_Value_Other" xml:space="preserve"><value>Other</value></data>
-  <data name="SoundStudioAI.RequestBody" xml:space="preserve"><value>Complete JSON request body, including current sound settings (API key excluded)</value></data>
 </root>

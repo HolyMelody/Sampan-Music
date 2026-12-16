@@ -366,6 +366,8 @@ public sealed partial class MusicLibrary : ObservableRecipient
             {
                 localArtistInfo.Update(briefLocalSongInfo);
             }
+
+            localArtistInfo.EnsureCoverBitmap();
         }
     }
 

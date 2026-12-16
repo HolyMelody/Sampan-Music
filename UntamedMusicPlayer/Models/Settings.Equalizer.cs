@@ -36,6 +36,7 @@ public static partial class Settings
             if (field == value) return;
             field = value;
             SaveSoundSettingAsync(nameof(EqualizerAutoHeadroom), value);
+            Data.MusicPlayer?.RefreshEqualizer();
         }
     } = true;
 

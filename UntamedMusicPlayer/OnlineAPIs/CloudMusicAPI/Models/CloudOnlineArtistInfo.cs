@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Helpers;
+using UntamedMusicPlayer.Services;
 
 namespace UntamedMusicPlayer.OnlineAPIs.CloudMusicAPI.Models;
 
@@ -83,32 +83,12 @@ public class BriefCloudOnlineArtistInfo : IBriefOnlineArtistInfo
 
     private static async Task<bool> LoadCoverAsync(BriefCloudOnlineArtistInfo info)
     {
-        try
+        var bitmap = await OnlineCoverImageLoader.LoadAsync(info.CoverPath).ConfigureAwait(false);
+        if (bitmap is not null)
         {
-            var tcs = new TaskCompletionSource<bool>();
-            App.MainWindow?.DispatcherQueue.TryEnqueue(
-                DispatcherQueuePriority.Low,
-                () =>
-                {
-                    try
-                    {
-                        var bitmap = new BitmapImage(new Uri(info.CoverPath!));
-                        info.Cover = bitmap;
-                        tcs.SetResult(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        tcs.SetException(ex);
-                    }
-                }
-            );
-
-            return await tcs.Task;
+            info.Cover = bitmap;
         }
-        catch
-        {
-            return false;
-        }
+        return bitmap is not null;
     }
 }
 

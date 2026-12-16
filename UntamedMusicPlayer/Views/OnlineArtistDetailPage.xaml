@@ -130,11 +130,6 @@
                               ItemTemplate="{StaticResource SongListViewTemplate}"
                               ItemsSource="{x:Bind SongList}"
                               SelectionMode="None">
-                        <interactivity:Interaction.Behaviors>
-                            <helper:AlternatingListViewBehavior AlternateBackground="{ThemeResource AlternateBackgroundBrush}"
-                                                                AlternateBorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                                AlternateBorderThickness="1"/>
-                        </interactivity:Interaction.Behaviors>
                     </ListView>
                 </Grid>
             </UserControl>

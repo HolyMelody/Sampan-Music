@@ -55,6 +55,7 @@ public sealed partial class LocalArtistInfo : IArtistInfoBase
         TotalDuration = briefLocalSongInfo.Duration;
         GenreStr = briefLocalSongInfo.GenreStr;
         Albums.Add(briefLocalSongInfo.Album);
+        CoverPath = briefLocalSongInfo.HasCover ? briefLocalSongInfo.Path : null;
     }
 
     /// <summary>
@@ -71,20 +72,22 @@ public sealed partial class LocalArtistInfo : IArtistInfoBase
         {
             TotalAlbumNum++;
         }
+
+        if (CoverPath is null && briefLocalSongInfo.HasCover)
+        {
+            CoverPath = briefLocalSongInfo.Path;
+        }
     }
 
-    public byte[] GetCoverBytes()
+    /// <summary>
+    /// 解析并缓存该艺术家的封面位图（内嵌标签优先，缺失时回退同目录文件夹封面）
+    /// </summary>
+    public void EnsureCoverBitmap()
     {
-        if (Cover is not null)
-        {
-            using var musicFile = TagLib.File.Create(CoverPath);
-            if (musicFile.Tag.Pictures.Length > 0)
-            {
-                return musicFile.Tag.Pictures[0].Data.Data;
-            }
-        }
-        return [];
+        Cover ??= CoverManager.GetAlbumCoverBitmap(CoverPath);
     }
+
+    public byte[] GetCoverBytes() => CoverManager.GetSongCoverBytes(CoverPath);
 
     /// <summary>
     /// 获取专辑数量和歌曲数量

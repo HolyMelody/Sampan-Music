@@ -1330,68 +1330,10 @@
   <data name="SoundStudioPreview_Field_Events" xml:space="preserve"><value>DJ 提示计划</value></data>
   <data name="SoundStudioPreview_Field_Generic" xml:space="preserve"><value>配置项目</value></data>
   <data name="EqualizerDialog_CurveDescription.Text" xml:space="preserve"><value>仅作预览：曲线从左侧 31 Hz 延伸至右侧 16 kHz，每个点对应一个 EQ 频段。</value></data>
-  <data name="Studio_OpenAI.Content" xml:space="preserve"><value>AI 配置助手</value></data>
-  <data name="SoundStudioAI.Title" xml:space="preserve"><value>AI 配置助手</value></data>
-  <data name="SoundStudioAI.CloseButtonText" xml:space="preserve"><value>关闭 / 取消</value></data>
-  <data name="SoundStudioAI_Intro.Text" xml:space="preserve"><value>先导出当前声音配置或粘贴 AI 返回的 JSON。API 请求和导入都只生成预览，确认后才改变声音。</value></data>
-  <data name="SoundStudioAI_Kind.Header" xml:space="preserve"><value>导出配置类型</value></data>
-  <data name="SoundStudioAI_ExportSection.Header" xml:space="preserve"><value>JSON 导入与导出</value></data>
-  <data name="SoundStudioAI_ExportButton.Content" xml:space="preserve"><value>导出当前配置到文本框</value></data>
-  <data name="SoundStudioAI_Json.Header" xml:space="preserve"><value>配置 JSON（可选择、复制或粘贴）</value></data>
-  <data name="SoundStudioAI_Json.AutomationProperties.Name" xml:space="preserve"><value>配置 JSON</value></data>
-  <data name="SoundStudioAI_CopyButton.Content" xml:space="preserve"><value>复制 JSON</value></data>
-  <data name="SoundStudioAI_ImportPreviewButton.Content" xml:space="preserve"><value>检查粘贴的配置</value></data>
-  <data name="SoundStudioAI_ApiSection.Header" xml:space="preserve"><value>通过 API 生成建议</value></data>
-  <data name="SoundStudioAI_Endpoint.Header" xml:space="preserve"><value>完整 HTTPS 服务地址（Chat Completions）</value></data>
-  <data name="SoundStudioAI_Model.Header" xml:space="preserve"><value>模型名称</value></data>
-  <data name="SoundStudioAI_ApiKey.Header" xml:space="preserve"><value>API 密钥（仅保存到系统凭据库）</value></data>
-  <data name="SoundStudioAI_SaveKeyButton.Content" xml:space="preserve"><value>保存密钥</value></data>
-  <data name="SoundStudioAI_RequestLabel.Text" xml:space="preserve"><value>发送前会展示服务地址、模型与请求内容；当前声音设置会一并发送给你选择的 API。</value></data>
-  <data name="SoundStudioAI_RequestLabel.TextWrapping" xml:space="preserve"><value>Wrap</value></data>
-  <data name="SoundStudioAI_Prompt.Header" xml:space="preserve"><value>听感目标与设备描述（请勿填写私人信息）</value></data>
-  <data name="SoundStudioAI_RequestPreviewButton.Content" xml:space="preserve"><value>检查 API 请求</value></data>
-  <data name="SoundStudioAI_SafetyNote.Text" xml:space="preserve"><value>Sampan 会校验白名单内的数值与操作。DJ 提示计划尚未启用，无法确认应用；同音量 A/B 尚未接入。</value></data>
-  <data name="SoundStudioAI.ExportReady" xml:space="preserve"><value>当前配置已导出。即使复制失败，仍可在文本框选择并复制。</value></data>
-  <data name="SoundStudioAI.NothingToCopy" xml:space="preserve"><value>请先导出或粘贴 JSON。</value></data>
-  <data name="SoundStudioAI.Copied" xml:space="preserve"><value>JSON 已复制。</value></data>
-  <data name="SoundStudioAI.CopyFallback" xml:space="preserve"><value>复制失败。已选中文本，请按 Ctrl+C 或使用文本菜单复制。</value></data>
-  <data name="SoundStudioAI.KeyRequired" xml:space="preserve"><value>请输入 API 密钥。</value></data>
-  <data name="SoundStudioAI.KeySaved" xml:space="preserve"><value>密钥已保存到系统凭据库，输入框已清空。</value></data>
-  <data name="SoundStudioAI.EndpointInvalid" xml:space="preserve"><value>请输入不含内嵌凭据的完整 HTTPS 服务地址。</value></data>
-  <data name="SoundStudioAI.RequestFieldsRequired" xml:space="preserve"><value>请填写模型名称和请求内容。</value></data>
-  <data name="SoundStudioAI.RequestConfirmTitle" xml:space="preserve"><value>确认发送到 API 的内容</value></data>
-  <data name="SoundStudioAI.SendButton" xml:space="preserve"><value>发送请求</value></data>
-  <data name="SoundStudioAI.Requesting" xml:space="preserve"><value>正在请求建议…</value></data>
-  <data name="SoundStudioAI.CancelRequest" xml:space="preserve"><value>取消请求</value></data>
-  <data name="SoundStudioAI.Applied" xml:space="preserve"><value>配置已应用。</value></data>
-  <data name="SoundStudioAI.Cancelled" xml:space="preserve"><value>未应用配置，当前声音保持不变。</value></data>
-  <data name="SoundStudioAI.Kind_SoundProfile" xml:space="preserve"><value>声音配置</value></data>
-  <data name="SoundStudioAI.Kind_DjPlan" xml:space="preserve"><value>DJ 提示计划（待集成）</value></data>
-  <data name="SoundStudioAI.Kind_Unknown" xml:space="preserve"><value>配置</value></data>
-  <data name="SoundStudioAI.RequestFailed" xml:space="preserve"><value>API 请求失败，请检查连接和服务设置。</value></data>
-  <data name="SoundStudioAI.InitializationFailed" xml:space="preserve"><value>Sampan 无法读取或保存声音设置。配置服务成功启动前，AI 导出、导入和请求不可用；请检查应用存储状态并重启。</value></data>
-  <data name="SoundStudioAI.PersistenceFailed" xml:space="preserve"><value>Sampan 无法保存这项配置，因此未确认任何变更。请检查存储空间后重试。</value></data>
-  <data name="SoundStudioAI.PersistenceRecoveryFailed" xml:space="preserve"><value>Sampan 无法安全完成或恢复这项变更。请先停止修改声音设置并重启应用，再检查当前设置后重试。</value></data>
-  <data name="SoundStudioAI.ConfigurationConflict" xml:space="preserve"><value>预览期间声音设置发生变化，因此没有应用。请根据当前设置重新生成预览。</value></data>
-  <data name="SoundStudioAI.EqConflictRecoveryFailed" xml:space="preserve"><value>均衡器恢复期间声音设置再次变化，无法确认原生 EQ 状态已恢复。请保持播放暂停并重启 Sampan 后再试。</value></data>
-  <data name="SoundStudioAI.NativeRejected" xml:space="preserve"><value>播放引擎拒绝了这项 EQ 变更，候选值未保存。请保持播放暂停并重新生成预览。</value></data>
-  <data name="SoundStudioAI.EqPauseRequired" xml:space="preserve"><value>请先暂停播放，再重新生成预览以应用这项 EQ 变更。Sampan 不会自动暂停播放。</value></data>
-  <data name="SoundStudioAI.ContextExportFailed" xml:space="preserve"><value>无法准备当前声音设置，因此没有发送请求。请检查设置后重试。</value></data>
-  <data name="SoundStudioAI.DjUnavailable" xml:space="preserve"><value>播放位置、跳转、停止和变速行为验证完成前，无法应用 DJ 提示计划。</value></data>
-  <data name="SoundStudioAI.InvalidConfiguration" xml:space="preserve"><value>配置未通过校验。请检查 JSON 格式及支持的数值范围。</value></data>
-  <data name="SoundStudioAI.RequestCancelled" xml:space="preserve"><value>请求已取消，未应用任何配置。</value></data>
-  <data name="SoundStudioAI.CancelledNoPreview" xml:space="preserve"><value>请求已取消，没有打开建议预览，也没有应用任何设置。</value></data>
-  <data name="SoundStudioAI.UnsupportedChange" xml:space="preserve"><value>当前已集成的音频运行时无法应用这项变更。</value></data>
-  <data name="SoundStudioAI.StalePreview" xml:space="preserve"><value>预览已失效。请重新生成预览后再确认。</value></data>
-  <data name="SoundStudioAI.OperationFailed" xml:space="preserve"><value>操作未完成，请检查错误后重试。</value></data>
-  <data name="SoundStudioAI_SoundProfileOption.Content" xml:space="preserve"><value>声音配置</value></data>
-  <data name="SoundStudioAI_DjPlanOption.Content" xml:space="preserve"><value>DJ 提示计划（待集成）</value></data>
-  <data name="SoundStudioAI.PauseAndPreview" xml:space="preserve"><value>影响实时声音的变更可能需要先暂停播放，再重新生成预览。Sampan 不会自动暂停播放。</value></data>
   <data name="SoundStudioPreview_Value_On" xml:space="preserve"><value>开启</value></data>
   <data name="SoundStudioPreview_Value_Off" xml:space="preserve"><value>关闭</value></data>
   <data name="SoundStudioPreview_Value_Headphones" xml:space="preserve"><value>耳机</value></data>
   <data name="SoundStudioPreview_Value_Speakers" xml:space="preserve"><value>扬声器</value></data>
   <data name="SoundStudioPreview_Value_Car" xml:space="preserve"><value>车载设备</value></data>
   <data name="SoundStudioPreview_Value_Other" xml:space="preserve"><value>其他设备</value></data>
-  <data name="SoundStudioAI.RequestBody" xml:space="preserve"><value>完整 JSON 请求正文，含当前声音设置（不含 API 密钥）</value></data>
 </root>

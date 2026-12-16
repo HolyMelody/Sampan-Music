@@ -390,11 +390,6 @@
                   ItemsSource="{x:Bind ViewModel.Playlist.SongList, Mode=OneWay}"
                   SelectionMode="None"
                   XYFocusUp="{x:Bind PlayAllButton}">
-            <interactivity:Interaction.Behaviors>
-                <helper:AlternatingListViewBehavior AlternateBackground="{ThemeResource AlternateBackgroundBrush}"
-                                                    AlternateBorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                    AlternateBorderThickness="1"/>
-            </interactivity:Interaction.Behaviors>
             <ListView.Header>
                 <Border x:Name="ListHeaderPadding"/>
             </ListView.Header>

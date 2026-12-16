@@ -158,11 +158,6 @@
                           ItemsSource="{x:Bind Songs, Mode=OneWay}"
                           SelectionMode="None"
                           Visibility="{x:Bind SongListViewVisibility, Mode=OneWay}">
-                    <interactivity:Interaction.Behaviors>
-                        <helper:AlternatingListViewBehavior AlternateBackground="{ThemeResource AlternateBackgroundBrush}"
-                                                            AlternateBorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                            AlternateBorderThickness="1"/>
-                    </interactivity:Interaction.Behaviors>
                 </ListView>
             </Grid>
         </StackPanel>

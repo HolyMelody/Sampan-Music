@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Net;
 using System.ComponentModel;
 using System.Runtime.InteropServices.WindowsRuntime;
 using MemoryPack;
@@ -261,13 +260,6 @@ public partial class BriefCloudOnlineSongInfo : IBriefOnlineSongInfo
 
 public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDetailedOnlineSongInfo, INotifyPropertyChanged
 {
-    private const int MaxCoverBytes = 12 * 1024 * 1024;
-    private static readonly HttpClient CoverHttpClient = new(new HttpClientHandler
-    {
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-        AllowAutoRedirect = true,
-    }) { Timeout = TimeSpan.FromSeconds(20) };
-
     public bool IsOnline { get; set; } = true;
     public string AlbumArtistsStr { get; set; } = "";
     public string ArtistAndAlbumStr { get; set; } = "";
@@ -503,37 +495,24 @@ public sealed class DetailedCloudOnlineSongInfo : BriefCloudOnlineSongInfo, IDet
             if (cachedBytes is not null)
             {
                 if (await DecodeAndSetCoverAsync(info, cachedBytes).ConfigureAwait(false)) return true;
+                // 缓存解码失败属于坏条目: 摘除后允许下次重新从网络拉取
                 OnlineCoverCache.Invalidate(info);
             }
-            if (!allowNetwork
-                || !Uri.TryCreate(info.CoverPath, UriKind.Absolute, out var uri)
-                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                return false;
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            using var response = await CoverHttpClient.GetAsync(
-                uri,
-                HttpCompletionOption.ResponseHeadersRead,
-                timeout.Token
-            ).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode
-                || response.Content.Headers.ContentLength is > MaxCoverBytes)
-                return false;
-
-            await using var content = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            using var memory = new MemoryStream();
-            var chunk = new byte[64 * 1024];
-            while (true)
+            if (!allowNetwork)
             {
-                var read = await content.ReadAsync(chunk, timeout.Token).ConfigureAwait(false);
-                if (read == 0) break;
-                if (memory.Length + read > MaxCoverBytes) return false;
-                memory.Write(chunk, 0, read);
+                return false;
             }
-            var bytes = memory.ToArray();
-            if (bytes.Length == 0) return false;
+
+            var bytes = await OnlineCoverImageLoader.LoadBytesAsync(info.CoverPath).ConfigureAwait(false);
+            if (bytes is null || bytes.Length == 0)
+            {
+                return false;
+            }
+
             if (!await DecodeAndSetCoverAsync(info, bytes).ConfigureAwait(false)) return false;
-            await OnlineCoverCache.StoreAsync(info, bytes, timeout.Token).ConfigureAwait(false);
+            // 只有解码成功的结果才落盘; 网络失败不写缓存, 下次访问自然重试
+            await OnlineCoverCache.StoreAsync(info, bytes).ConfigureAwait(false);
             return true;
         }
         catch

@@ -467,6 +467,28 @@ public sealed partial class MusicPlayer : IDisposable
     }
 
     /// <summary>
+    /// 当前曲目出声后，提前把队列下一首的在线曲目缓存到本地；本地曲目留给无缝预载在临近曲尾时预热解码句柄。
+    /// </summary>
+    private void PrepareNextSongCache()
+    {
+        try
+        {
+            var queue = _queueManager.CurrentQueue;
+            if (queue is null || queue.Count == 0) return;
+            var (nextIndex, isLast) = _queueManager.GetNextSongIndex();
+            if (isLast || nextIndex < 0 || nextIndex >= queue.Count) return;
+            var next = queue[nextIndex].Song;
+            if (next is not IBriefOnlineSongInfo online || !next.IsPlayAvailable) return;
+            if (OnlinePlaybackCache.HasCachedFile(next, AudioQualityService.Level)) return;
+            OnlinePlaybackCache.Prefetch(next, next.Path, AudioQualityService.Level);
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogDebug(ex, $"预取下一首缓存失败，曲尾按现有路径换歌");
+        }
+    }
+
+    /// <summary>
     /// 清空播放队列(回调)
     /// </summary>
     public async void ClearPlayQueue()
@@ -560,6 +582,7 @@ public sealed partial class MusicPlayer : IDisposable
             );
             State.PlayState = MediaPlaybackState.Playing;
             _smtcManager.UpdatePlaybackStatus(MediaPlaybackStatus.Playing);
+            PrepareNextSongCache();
         }
         else
         {
@@ -713,12 +736,19 @@ public sealed partial class MusicPlayer : IDisposable
     public async void SetPositionByPercentage(double sliderValue)
     {
         InvalidateGapless();
-        State.CurrentPlayingTime = TimeSpan.FromMilliseconds(
-            sliderValue * State.TotalPlayingTime.TotalMilliseconds / 100
-        );
-        await _audioEngine.SetPositionAsync(State.CurrentPlayingTime.TotalSeconds);
-        _lyricManager.UpdateCurrentLyric();
-        _updatable = true;
+        _updatable = false;
+        try
+        {
+            State.CurrentPlayingTime = TimeSpan.FromMilliseconds(
+                sliderValue * State.TotalPlayingTime.TotalMilliseconds / 100
+            );
+            await _audioEngine.SetPositionAsync(State.CurrentPlayingTime.TotalSeconds);
+            _lyricManager.UpdateCurrentLyric();
+        }
+        finally
+        {
+            _updatable = true;
+        }
     }
 
     /// <summary>
@@ -761,6 +791,9 @@ public sealed partial class MusicPlayer : IDisposable
     {
         await State.SaveStateAsync();
         await _queueManager.SaveStateAsync();
+        // 退出/挂起前把音效键一并落盘；setter 写入是 fire-and-forget，
+        // 仅靠对话框关闭冲刷会在异常退出时丢失最后一次 EQ/声场调整。
+        await Settings.PersistSoundSettingsAsync();
     }
 
     private readonly object _disposeGate = new();

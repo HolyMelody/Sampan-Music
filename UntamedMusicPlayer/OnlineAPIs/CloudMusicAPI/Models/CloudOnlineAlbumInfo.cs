@@ -1,7 +1,5 @@
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using UntamedMusicPlayer.Contracts.Models;
 using UntamedMusicPlayer.Services;
@@ -83,32 +81,12 @@ public class BriefCloudOnlineAlbumInfo : IBriefOnlineAlbumInfo
 
     private static async Task<bool> LoadCoverAsync(BriefCloudOnlineAlbumInfo info)
     {
-        try
+        var bitmap = await OnlineCoverImageLoader.LoadAsync(info.CoverPath).ConfigureAwait(false);
+        if (bitmap is not null)
         {
-            var tcs = new TaskCompletionSource<bool>();
-            App.MainWindow?.DispatcherQueue.TryEnqueue(
-                DispatcherQueuePriority.Low,
-                () =>
-                {
-                    try
-                    {
-                        var bitmap = new BitmapImage(new Uri(info.CoverPath!));
-                        info.Cover = bitmap;
-                        tcs.SetResult(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        tcs.SetException(ex);
-                    }
-                }
-            );
-
-            return await tcs.Task;
+            info.Cover = bitmap;
         }
-        catch
-        {
-            return false;
-        }
+        return bitmap is not null;
     }
 }
 
@@ -339,31 +317,11 @@ public sealed class CloudOnlineArtistAlbumInfo : IOnlineArtistAlbumInfo
 
     private static async Task<bool> LoadCoverAsync(CloudOnlineArtistAlbumInfo info)
     {
-        try
+        var bitmap = await OnlineCoverImageLoader.LoadAsync(info.CoverPath).ConfigureAwait(false);
+        if (bitmap is not null)
         {
-            var tcs = new TaskCompletionSource<bool>();
-            App.MainWindow?.DispatcherQueue.TryEnqueue(
-                DispatcherQueuePriority.Low,
-                () =>
-                {
-                    try
-                    {
-                        var bitmap = new BitmapImage(new Uri(info.CoverPath!));
-                        info.Cover = bitmap;
-                        tcs.SetResult(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        tcs.SetException(ex);
-                    }
-                }
-            );
-
-            return await tcs.Task;
+            info.Cover = bitmap;
         }
-        catch
-        {
-            return false;
-        }
+        return bitmap is not null;
     }
 }

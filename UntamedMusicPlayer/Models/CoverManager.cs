@@ -22,6 +22,23 @@ public static class CoverManager
     private static readonly Lock _playlistLock = new();
     private static int _accessCount;
 
+    // 与歌曲同目录下按顺序探测的文件夹封面文件名（内嵌标签封面缺失时兜底）
+    private static readonly string[] FolderCoverNames =
+    {
+        "cover.jpg",
+        "cover.png",
+        "folder.jpg",
+        "folder.png",
+        "album.jpg",
+        "album.png",
+        "front.jpg",
+        "front.png",
+        "albumart.jpg",
+        "albumart.png",
+        "thumb.jpg",
+        "thumb.png",
+    };
+
     // 定时清理（每 5 分钟）
     private static readonly Timer _cleanupTimer = new(
         _ => CleanupDeadReferences(),
@@ -35,7 +52,13 @@ public static class CoverManager
     /// </summary>
     /// <param name="album"></param>
     /// <returns></returns>
-    public static BitmapImage? GetAlbumCoverBitmap(LocalAlbumInfo album)
+    public static BitmapImage? GetAlbumCoverBitmap(LocalAlbumInfo album) =>
+        GetAlbumCoverBitmap(album.CoverPath);
+
+    /// <summary>
+    /// 按歌曲路径获取封面位图（内嵌标签封面优先，缺失时回退同目录文件夹封面）
+    /// </summary>
+    public static BitmapImage? GetAlbumCoverBitmap(string? path)
     {
         // 自动触发清理机制
         if (Interlocked.Increment(ref _accessCount) % 50 == 0)
@@ -43,7 +66,6 @@ public static class CoverManager
             Task.Run(CleanupDeadReferences);
         }
 
-        var path = album.CoverPath;
         if (string.IsNullOrEmpty(path))
         {
             return null;
@@ -65,8 +87,8 @@ public static class CoverManager
                 return cachedCover;
             }
 
-            var picture = GetSongCoverPicture(path);
-            if (picture?.Data.Data is not { Length: > 0 } data)
+            var data = GetSongCoverBytes(path);
+            if (data is not { Length: > 0 })
             {
                 return null;
             }
@@ -97,6 +119,15 @@ public static class CoverManager
         catch (Exception ex)
         {
             _logger.ZLogWarning(ex, $"渲染封面失败: {path}");
+            // 失败结果不进缓存: 摘除对应弱引用, 下次访问重新提取, 避免空白封面被长期复用
+            if (
+                _songCovers.TryGetValue(path, out var weakRef)
+                && weakRef.TryGetTarget(out var cached)
+                && ReferenceEquals(cached, image)
+            )
+            {
+                _songCovers.TryRemove(path, out _);
+            }
         }
     }
 
@@ -106,7 +137,48 @@ public static class CoverManager
     /// <param name="album"></param>
     /// <returns></returns>
     public static byte[] GetAlbumCoverBytes(LocalAlbumInfo album) =>
-        GetSongCoverPicture(album.CoverPath)?.Data.Data ?? [];
+        GetSongCoverBytes(album.CoverPath);
+
+    /// <summary>
+    /// 获取封面原始字节：先取内嵌标签图片，缺失时回退歌曲同目录下的文件夹封面
+    /// </summary>
+    public static byte[] GetSongCoverBytes(string? coverPath)
+    {
+        var picture = GetSongCoverPicture(coverPath);
+        if (picture?.Data.Data is { Length: > 0 } embedded)
+        {
+            return embedded;
+        }
+
+        if (string.IsNullOrEmpty(coverPath))
+        {
+            return [];
+        }
+
+        try
+        {
+            var folder = Path.GetDirectoryName(coverPath);
+            if (string.IsNullOrEmpty(folder))
+            {
+                return [];
+            }
+
+            foreach (var name in FolderCoverNames)
+            {
+                var candidate = Path.Combine(folder, name);
+                if (File.Exists(candidate))
+                {
+                    return File.ReadAllBytes(candidate);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.ZLogWarning(ex, $"读取文件夹封面失败: {coverPath}");
+        }
+
+        return [];
+    }
 
     /// <summary>
     /// 从专辑歌曲中提取封面原始字节
