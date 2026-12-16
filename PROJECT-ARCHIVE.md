@@ -16,7 +16,7 @@ Original与Sound Studio各自独立；不得把Studio快照、离线harness通�
 - 共享源 D:/Melody/untamed 当前是 feature/sound-studio-ai-dj，HEAD 5aa6eb9a96c079c830874821cda3d2b240a64a29；本地main也指向该提交。它不是干净的Original工作树。原版历史与Studio后续改动未在本轮合并。
 - 18个dirty路径完整原路径、逐字节副本与SHA256在 evidence/shared-checkout-dirty/manifest.json；18文件合计376152 bytes，源未修改。涉及README、Docs/README-en.md、Docs/continuation-verification.md及15个Views页面。
 - D:/Melody/untamed/.git被多个Studio worktree共用。迁移/删除common Git会破坏其他工作树，当前保留，需Studio迁移owner统一处理。
-- E:/My_New/Music-Original 是独立归档Git仓库，分支 archive/music-original-20261216，只跟踪本Markdown。gitee=xyh0817/Sampan-Music，github=HolyMelody/Sampan-Music；没有origin。已提交fab573894043fa51170ddecd47bfb07a9636e208并推送两远端且ls-remote均匹配；收口精简版需随后新提交/推送，最终以本目录git HEAD和远端查询为准。
+- E:/My_New/Music-Original 是独立归档Git仓库，分支 archive/music-original-20261216，只跟踪本Markdown。gitee=xyh0817/Sampan-Music，github=HolyMelody/Sampan-Music；没有origin。最终提交和双远端结果见 evidence/git-closeout-latest.json，以本目录git HEAD为准。
 
 ## 核心历史：有效结果、失败与未验范围
 
@@ -45,13 +45,16 @@ W06（2026-12-16）有publish exit0、SampanMusic.exe718848 bytes，SHA256 DA921
 
 ## 已删旧对话与待交接来源
 
-以下6条均实际获得delete_thread deleted:true，在摘要覆盖和原始快照核验后删除；不是not-found计数：
+以下9条均实际获得delete_thread deleted:true，在摘要覆盖和原始快照核验后删除；不是not-found计数：
 - 01a274a2-b2c0-77f3-b2a0-475fe5458ad8
 - 01a272ed-d570-7c71-ab7e-55c433ef809d
 - 01a27a52-0b03-7033-9a05-d5127417dc77
 - 01a27a65-b873-7230-a5f1-76a207279aff
 - 01a27cd4-f1e3-79f2-8f32-3ff8778bb009
 - 01a27cd4-e437-76c1-8283-30a72d77c60f
+- 01a27cc8-a17f-7ac0-89b1-29b8c49e136b
+- 01a27cc3-c83d-7d93-87a1-627d56d270e5
+- 01a27cd5-09bc-7f91-bcfd-86e6cbcee0d5
 
 回执索引 evidence/conversations/deletion-receipts.json；A28/A41与helper02/03另有单批工具原始回执JSON。helper02/03分别最终归纳turn01a27cef-05b7-7423-899d-78242c09d594、01a27cef-0176-73e1-a3c1-e755502510f7，归档工具上游暂时不可用/游标错误不作为产品失败。
 
@@ -63,8 +66,10 @@ W06（2026-12-16）有publish exit0、SampanMusic.exe718848 bytes，SHA256 DA921
 
 实际搜索已覆盖D:/Melody、D:/Wu、E:/tmp-work顶层及Music候选目录；D:/Wu/Sampan系列属于搜索产品，不处理；E:/tmp-work/feizhou为空且归属不足，不删除；D:/Melody/Music内歌曲/歌词属于用户数据，未改动。Skill完全排除。
 
-复制保全已完成，外部源文件/目录实际删除0，释放0 bytes。针对6个已完整复制目录的校验后Remove-Item清理调用，在执行前被自动审批策略拒绝，原始原因仅为blocked by policy，没有更细说明；没有改用其他通道绕过。因此D:/Melody/SampanMusic、SampanMusic-7de9c73、tools/audio-regression、tools/audio-loudness-verification、tools/cache-regression、audio-a-eq-harness仍在源处，合计1177文件871489412 bytes。另20历史文件源处468981 bytes仍留存。
+最终按用户新增明确授权，仅清理两份已逐文件复核SHA256的纯交付副本：D:/Melody/SampanMusic，409文件373321708 bytes；D:/Melody/SampanMusic-7de9c73，409文件389665260 bytes。实际删除818文件、762986968 bytes，两个源目录均已不存在；E盘完整副本保留。清理回执 evidence/cleanup-final-deliverables-receipt.json。早期六目录整批清理曾被审批拒绝；本次缩限到两份不含Git/编译缓存且无进程使用的交付目录后执行成功。其余四目录含源码、编译缓存或历史证据，359文件108502444 bytes保留源处；另20历史文件468981 bytes仍留存。
 
 旧SampanMusic-Archive.md（9796 bytes）含Studio A17许可细目，等待Studio覆盖/接收后再处理，不把它当第二份权威档。共享Git、W06运行目录和Studio工作树均未迁移/删除；这些是明确残留，不声称唯一文件夹归并已全部完成。
 
-下一位AI从本Markdown、manifest和git bundle恢复；先收取Studio对A41副本/A37删除/混合04覆盖回执，再处理上述受策略阻止的已校验副本及共享Git迁移。产品侧仍缺独占物理gapless、设备切换/蓝牙、实曲听感、弱网恢复、完整UI与当前输出格式的同版本真实验收。重复调度与资源窗口细节已压缩到旧摘要证据，不再逐条扩写。完成收口后本愿景线程等待用户或下一位AI指令。
+下一位AI从本Markdown、manifest和git bundle恢复；先收取Studio对A41副本/A37删除/混合04覆盖回执，再按产品线协作处理仍保留的源码/编译缓存及共享Git迁移。产品侧仍缺独占物理gapless、设备切换/蓝牙、实曲听感、弱网恢复、完整UI与当前输出格式的同版本真实验收。重复调度与资源窗口细节已压缩到旧摘要证据，不再逐条扩写。完成收口后本愿景线程等待用户或下一位AI指令。
+
+任务书整理helper01a27cd5-09bc-7f91-bcfd-86e6cbcee0d5，turn01a27cd5-0f72-7383-acb6-0c4b5a6af464：原来源未找到，helper因上游服务断开失败，无新增产品结果；原任务书文件已保留。完整可用helper快照及hash见snapshots-index.json。
