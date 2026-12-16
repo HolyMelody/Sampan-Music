@@ -9,6 +9,8 @@ using Windows.UI;
 namespace UntamedMusicPlayer.Helpers;
 
 [JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(bool?))]
+[JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(char))]
 [JsonSerializable(typeof(byte))]
 [JsonSerializable(typeof(short))]

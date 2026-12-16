@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using System.Runtime.InteropServices;
 using UntamedMusicPlayer.Activation;
 using UntamedMusicPlayer.Contracts.Services;
 using UntamedMusicPlayer.Helpers;
@@ -30,6 +31,12 @@ public sealed partial class App : Application
     public IHost Host { get; }
     public static WindowEx? MainWindow { get; set; }
 
+    // 单实例：双开会抢独占模式音频设备（错误码 46）并互相打断设置文件写入。
+    private static Mutex? _singleInstanceMutex;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
     public static T GetService<T>()
         where T : class
     {
@@ -45,6 +52,16 @@ public sealed partial class App : Application
 
     public App()
     {
+        // 让第二个实例在初始化引擎之前就退出，避免独占音频设备冲突与设置文件写坏。
+        _singleInstanceMutex = new Mutex(true, @"Local\SampanMusic.SingleInstance", out var isFirstInstance);
+        if (!isFirstInstance)
+        {
+            MessageBoxW(IntPtr.Zero,
+                "Sampan Music 已经在运行。请使用已打开的窗口；若看不到它，请在任务栏托盘里找一下。",
+                "Sampan Music", 0x40);
+            Environment.Exit(0);
+            return;
+        }
         CrashDiagnostics.Initialize();
         UnhandledException += (_, args) =>
             CrashDiagnostics.RecordException("winui-unhandled", args.Exception);
